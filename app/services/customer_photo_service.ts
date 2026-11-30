@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import logger from '@adonisjs/core/services/logger'
 import sharp from 'sharp'
 import { customer } from '../serializers/customer.js'
@@ -14,7 +14,7 @@ export function profilePhotoKey(id: string) {
 export async function eraseProfilePhoto(id?: string | null) {
   if (!id) return
   try {
-    await drive.use('local').delete(profilePhotoKey(id))
+    await storageDisk().delete(profilePhotoKey(id))
   } catch {
     logger.warn(
       { profile_photo_id: id },
@@ -49,7 +49,7 @@ export async function saveProfilePhoto(customerId: number, buffer: Buffer) {
     )
   }
   const id = randomUUID()
-  await drive.use('local').put(profilePhotoKey(id), image)
+  await storageDisk().put(profilePhotoKey(id), image)
   let result
   try {
     result = await db.transaction(async (trx) => {

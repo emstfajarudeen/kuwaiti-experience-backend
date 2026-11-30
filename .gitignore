@@ -27,3 +27,9 @@ yarn-error.log
 
 # Platform specific
 .DS_Store
+
+# Build archives
+*.tgz
+
+# Local Claude settings
+.claude

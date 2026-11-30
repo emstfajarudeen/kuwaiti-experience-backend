@@ -1,7 +1,7 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import env from '#start/env'
 import { allImageKeys } from '#services/image_reference_service'
 
@@ -78,7 +78,7 @@ export default class ContentReset extends BaseCommand {
     let failedFiles = 0
     for (const key of imageKeys) {
       try {
-        await drive.use('local').delete(key)
+        await storageDisk().delete(key)
       } catch {
         failedFiles++
       }

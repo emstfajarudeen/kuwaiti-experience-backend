@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { ApiError } from '../../services/api_error.js'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import { listCustomers, setCustomerActive } from '../../services/customer_management_service.js'
 import { profilePhotoKey } from '../../services/customer_photo_service.js'
 
@@ -45,7 +45,7 @@ export default class AdminCustomersController {
       .select('profile_photo_id')
       .first()
     if (!row?.profile_photo_id) throw new ApiError(404, 'NOT_FOUND', 'Profile photo not found')
-    const disk = drive.use('local')
+    const disk = storageDisk()
     const key = profilePhotoKey(String(row.profile_photo_id))
     if (!(await disk.exists(key))) throw new ApiError(404, 'NOT_FOUND', 'Profile photo not found')
     response.header('Content-Type', 'image/webp')

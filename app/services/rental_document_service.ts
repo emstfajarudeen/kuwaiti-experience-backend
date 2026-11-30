@@ -4,7 +4,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { MultipartFile } from '@adonisjs/core/bodyparser'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import { ApiError } from './api_error.js'
 
 type Row = Record<string, any>
@@ -99,7 +99,7 @@ export async function addDocument(
     throw new ApiError(404, 'NOT_FOUND', 'Provider not found')
   const kind = await detect(file)
   const key = `documents/${randomUUID()}.${kind.extension}`
-  await drive.use('local').put(key, await readFile(file.tmpPath!))
+  await storageDisk().put(key, await readFile(file.tmpPath!))
   try {
     const [id] = await db.table('rental_provider_documents').insert({
       provider_id: providerId,
@@ -159,7 +159,7 @@ export async function deleteDocumentFiles(keys: Iterable<string | null | undefin
   for (const key of keys) {
     if (!isDocumentKey(key)) continue
     try {
-      await drive.use('local').delete(key)
+      await storageDisk().delete(key)
     } catch (error) {
       logger.warn({ err: error, key }, 'Provider document file could not be deleted')
     }
@@ -168,7 +168,7 @@ export async function deleteDocumentFiles(keys: Iterable<string | null | undefin
 
 /** Opens the file in the browser (PDF viewer or image), with its original name for saving. */
 export async function streamDocument(response: HttpContext['response'], row: Row) {
-  const disk = drive.use('local')
+  const disk = storageDisk()
   if (!isDocumentKey(row.storage_key) || !(await disk.exists(row.storage_key)))
     throw new ApiError(404, 'NOT_FOUND', 'File not found')
   const name = String(row.original_name).replace(/["\\\r\n]/g, '')

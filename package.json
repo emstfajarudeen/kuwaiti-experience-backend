@@ -74,6 +74,8 @@
     "@adonisjs/static": "^2.0.1",
     "@adonisjs/vite": "^6.0.2",
     "@ant-design/cssinjs": "^2.1.2",
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
     "@fontsource/bebas-neue": "^5.3.0",
     "@fontsource/manrope": "^5.3.0",
     "@fontsource/playfair-display": "^5.3.0",

@@ -1,0 +1,9 @@
+{
+  "deploy": {
+    "startCommand": "node build/bin/server.js",
+    "aptPackages": ["ffmpeg"],
+    "variables": {
+      "FFMPEG_PATH": "/usr/bin/ffmpeg"
+    }
+  }
+}

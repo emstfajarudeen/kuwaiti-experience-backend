@@ -42,6 +42,12 @@ export default await Env.create(new URL('../', import.meta.url), {
   FCM_PRIVATE_KEY: Env.schema.secret.optional(),
   /** Optional: a system ffmpeg instead of the bundled ffmpeg-static binary. */
   FFMPEG_PATH: Env.schema.string.optional(),
+  /** Where uploads live: `local` (server disk, default) or `s3` (private bucket). */
+  DRIVE_DISK: Env.schema.enum.optional(['local', 's3'] as const),
+  AWS_REGION: Env.schema.string.optional(),
+  S3_BUCKET: Env.schema.string.optional(),
+  AWS_ACCESS_KEY_ID: Env.schema.string.optional(),
+  AWS_SECRET_ACCESS_KEY: Env.schema.secret.optional(),
   MYFATOORAH_API_KEY: Env.schema.secret.optional(),
   MYFATOORAH_BASE_URL: Env.schema.string.optional({ format: 'url', tld: false }),
   RENTAL_PAYMENT_RETURN_URL: Env.schema.string.optional(),

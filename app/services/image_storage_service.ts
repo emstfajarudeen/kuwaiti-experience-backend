@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { MultipartFile } from '@adonisjs/core/bodyparser'
 import logger from '@adonisjs/core/services/logger'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import sharp from 'sharp'
 import { ApiError } from '#services/api_error'
 
@@ -99,7 +99,7 @@ export async function deleteImages(keys: Iterable<string | null | undefined>) {
   for (const key of keys) {
     if (!isManagedImageKey(key)) continue
     try {
-      await drive.use('local').delete(key)
+      await storageDisk().delete(key)
     } catch (error) {
       logger.warn({ err: error, key }, 'Image file could not be deleted; run images:prune-orphans')
     }
@@ -111,7 +111,7 @@ async function storeImages(images: PreparedImage[]) {
   try {
     for (const image of images) {
       const key = `${randomUUID()}.webp`
-      await drive.use('local').put(key, image.buffer)
+      await storageDisk().put(key, image.buffer)
       keys.push(key)
     }
   } catch (error) {
@@ -149,7 +149,7 @@ export async function streamImage(
   key: string,
   cacheControl?: string
 ) {
-  const disk = drive.use('local')
+  const disk = storageDisk()
   if (!(await disk.exists(key))) throw new ApiError(404, 'NOT_FOUND', 'Image not found')
   response.header('Content-Type', 'image/webp')
   response.header('X-Content-Type-Options', 'nosniff')

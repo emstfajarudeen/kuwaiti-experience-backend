@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import {
   customerProfileValidator,
   phoneValidator,
@@ -48,7 +48,7 @@ export default class CustomerProfileController {
       .select('profile_photo_id')
       .first()
     if (!row?.profile_photo_id) throw new ApiError(404, 'NOT_FOUND', 'Profile photo not found')
-    const disk = drive.use('local')
+    const disk = storageDisk()
     const key = profilePhotoKey(row.profile_photo_id)
     if (!(await disk.exists(key))) throw new ApiError(404, 'NOT_FOUND', 'Profile photo not found')
     response.header('Content-Type', 'image/webp')

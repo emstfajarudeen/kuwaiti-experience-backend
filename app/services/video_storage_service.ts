@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { open, readFile, stat } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
+import { access, open, readFile, stat } from 'node:fs/promises'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { extname, join } from 'node:path'
+import type { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { MultipartFile } from '@adonisjs/core/bodyparser'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
-import drive from '@adonisjs/drive/services/main'
+import { isLocalStorage, storageDisk } from '#services/storage_disk'
 import env from '#start/env'
 import { ApiError } from '#services/api_error'
 
@@ -58,7 +61,7 @@ export async function prepareVideo(file: MultipartFile): Promise<PreparedVideo> 
   if (!isIsoMedia && !isWebm) {
     throw new ApiError(422, 'INVALID_VIDEO', 'The file is not a supported video')
   }
-  const size = (await stat(file.tmpPath)).size
+  const { size } = await stat(file.tmpPath)
   if (size > MAX_VIDEO_BYTES) {
     throw new ApiError(422, 'INVALID_VIDEO', `Videos must be ${MAX_VIDEO_MB} MB or smaller`)
   }
@@ -67,7 +70,7 @@ export async function prepareVideo(file: MultipartFile): Promise<PreparedVideo> 
 
 export async function storeVideo(video: PreparedVideo) {
   const key = `videos/${randomUUID()}.${video.extension}`
-  await drive.use('local').put(key, await readFile(video.tmpPath))
+  await storageDisk().put(key, await readFile(video.tmpPath))
   return key
 }
 
@@ -75,7 +78,7 @@ export async function deleteVideoFiles(keys: Iterable<string | null | undefined>
   for (const key of keys) {
     if (!isManagedVideoKey(key)) continue
     try {
-      await drive.use('local').delete(key)
+      await storageDisk().delete(key)
     } catch (error) {
       logger.warn({ err: error, key }, 'Video file could not be deleted; run images:prune-orphans')
     }
@@ -86,10 +89,24 @@ function storageRoot() {
   return app.makePath(env.get('NODE_ENV') === 'test' ? 'storage/test-uploads' : 'storage/uploads')
 }
 
-/** Local path of a stored video, for ffmpeg. */
-export function videoFilePath(key: string) {
+/**
+ * A local file with the stored video's contents, for ffmpeg. On the local disk that is the
+ * stored file itself; with S3 it is downloaded into `workDir`. Null when the video is missing.
+ */
+export async function localVideoFile(key: string, workDir: string): Promise<string | null> {
   if (!isManagedVideoKey(key)) throw new Error('Not a managed video key')
-  return `${storageRoot()}/${key}`
+  if (isLocalStorage()) {
+    const path = `${storageRoot()}/${key}`
+    return access(path).then(
+      () => path,
+      () => null
+    )
+  }
+  const disk = storageDisk()
+  if (!(await disk.exists(key))) return null
+  const path = join(workDir, `source${extname(key)}`)
+  await pipeline(await disk.getStream(key), createWriteStream(path))
+  return path
 }
 
 /** Streams a stored video with HTTP Range support, so players can seek. */
@@ -98,11 +115,19 @@ export async function streamVideo(
   key: string,
   cacheControl: string
 ) {
-  if (!isManagedVideoKey(key) || !(await drive.use('local').exists(key))) {
+  if (!isManagedVideoKey(key) || !(await storageDisk().exists(key))) {
     throw new ApiError(404, 'NOT_FOUND', 'Video not found')
   }
+  const local = isLocalStorage()
   const path = `${storageRoot()}/${key}`
-  const { size } = await stat(path)
+  const stats = local ? await stat(path) : null
+  const meta = local ? null : await storageDisk().getMetaData(key)
+  const size = stats ? stats.size : meta!.contentLength
+  /** The whole file, or bytes start..end (inclusive), from whichever disk holds it. */
+  const read = async (range?: { start: number; end: number }) =>
+    local
+      ? createReadStream(path, range)
+      : ((await storageDisk().getStream(key, range ? { range } : undefined)) as Readable)
   response.header('Content-Type', key.endsWith('.webm') ? 'video/webm' : 'video/mp4')
   response.header('X-Content-Type-Options', 'nosniff')
   response.header('Accept-Ranges', 'bytes')
@@ -111,7 +136,7 @@ export async function streamVideo(
   const match = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null
   if (!match || (match[1] === '' && match[2] === '')) {
     response.header('Content-Length', String(size))
-    return response.stream(createReadStream(path))
+    return response.stream(await read())
   }
   let start: number
   let end: number
@@ -129,5 +154,5 @@ export async function streamVideo(
   response.status(206)
   response.header('Content-Range', `bytes ${start}-${end}/${size}`)
   response.header('Content-Length', String(end - start + 1))
-  return response.stream(createReadStream(path, { start, end }))
+  return response.stream(await read({ start, end }))
 }

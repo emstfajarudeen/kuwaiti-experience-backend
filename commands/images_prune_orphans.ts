@@ -1,11 +1,7 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
-import { readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
-import env from '#start/env'
+import { storageDisk } from '#services/storage_disk'
 import { allImageKeys } from '#services/image_reference_service'
 import { isManagedImageKey } from '#services/image_storage_service'
 
@@ -21,25 +17,22 @@ export default class ImagesPruneOrphans extends BaseCommand {
   declare delete: boolean
 
   async run() {
-    const root = app.makePath(
-      env.get('NODE_ENV') === 'test' ? 'storage/test-uploads' : 'storage/uploads'
-    )
     const known = await allImageKeys()
     const profiles = await db
       .from('customers')
       .whereNotNull('profile_photo_id')
       .select('profile_photo_id')
     for (const profile of profiles) known.add(`customer-profiles/${profile.profile_photo_id}.webp`)
+    // Works for both disks: the server's storage/uploads folder or the S3 bucket.
+    const disk = storageDisk()
     const files: string[] = []
-    async function walk(path: string, prefix = ''): Promise<void> {
-      for (const item of await readdir(path, { withFileTypes: true })) {
-        const key = prefix ? `${prefix}/${item.name}` : item.name
-        if (item.isDirectory()) await walk(join(path, item.name), key)
-        else if (item.isFile()) files.push(key)
-      }
-    }
     try {
-      await walk(root)
+      let paginationToken: string | undefined
+      do {
+        const page = await disk.listAll('', { recursive: true, paginationToken })
+        for (const item of page.objects) if (item.isFile) files.push(item.key)
+        paginationToken = page.paginationToken
+      } while (paginationToken)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
@@ -47,14 +40,14 @@ export default class ImagesPruneOrphans extends BaseCommand {
     for (const key of files) {
       const managed = isManagedImageKey(key) || /^customer-profiles\/[0-9a-f-]{36}\.webp$/.test(key)
       if (!managed || known.has(key)) continue
-      const file = await stat(join(root, key))
+      const { lastModified } = await disk.getMetaData(key)
       // Never remove a file while an upload transaction may still attach it.
-      if (Date.now() - file.mtimeMs > GRACE_PERIOD_MS) orphans.push(key)
+      if (Date.now() - lastModified.getTime() > GRACE_PERIOD_MS) orphans.push(key)
     }
     this.logger.info(`${orphans.length} managed orphaned image(s) found`)
     for (const key of orphans) {
       this.logger.info(key)
-      if (this.delete) await drive.use('local').delete(key)
+      if (this.delete) await disk.delete(key)
     }
   }
 }

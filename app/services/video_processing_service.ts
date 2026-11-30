@@ -1,15 +1,15 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { access, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
-import drive from '@adonisjs/drive/services/main'
+import { storageDisk } from '#services/storage_disk'
 import sharp from 'sharp'
 import env from '#start/env'
 import { deleteImages } from '#services/image_storage_service'
-import { deleteVideoFiles, videoFilePath } from '#services/video_storage_service'
+import { deleteVideoFiles, localVideoFile } from '#services/video_storage_service'
 
 /**
  * Converts every uploaded video to an MP4 that phones play reliably:
@@ -208,16 +208,26 @@ export async function processVideo(id: number): Promise<ProcessResult> {
   const row = (await db.from('videos').where('id', id).first()) as Row | null
   if (!row?.source_key) return null
   const sourceKey = row.source_key as string
-  const sourcePath = videoFilePath(sourceKey)
-  if (
-    !(await access(sourcePath).then(
-      () => true,
-      () => false
-    ))
-  ) {
+  const workDir = await mkdtemp(join(tmpdir(), 'video-'))
+  let sourcePath: string | null
+  try {
+    sourcePath = await localVideoFile(sourceKey, workDir)
+  } catch (error) {
+    // Reading the upload failed (for example S3 unreachable): try again on the next run.
+    await rm(workDir, { recursive: true, force: true })
+    logger.error({ err: error, videoId: id }, 'Video file to convert could not be read')
+    await db
+      .from('videos')
+      .where('id', id)
+      .where('source_key', sourceKey)
+      .update({ processing_status: 'pending', processing_started_at: null })
+    return 'retry'
+  }
+  if (!sourcePath) {
+    await rm(workDir, { recursive: true, force: true })
     // A playing video stays as it is; an upload that never arrived needs a new upload.
     const keepsPlaying = Boolean(row.video_key)
-    logger.warn({ videoId: id, path: sourcePath }, 'Video file to convert is missing')
+    logger.warn({ videoId: id, key: sourceKey }, 'Video file to convert is missing')
     await db
       .from('videos')
       .where('id', id)
@@ -232,7 +242,6 @@ export async function processVideo(id: number): Promise<ProcessResult> {
       })
     return 'missing'
   }
-  const workDir = await mkdtemp(join(tmpdir(), 'video-'))
   const newKey = `videos/${randomUUID()}.mp4`
   let coverKey: string | null = null
   let stored = false
@@ -241,13 +250,13 @@ export async function processVideo(id: number): Promise<ProcessResult> {
     await convertVideoFile(sourcePath, output)
     const info = await probeVideo(output)
     const { size } = await stat(output)
-    await drive.use('local').put(newKey, await readFile(output))
+    await storageDisk().put(newKey, await readFile(output))
     stored = true
     if (!row.thumbnail_key) {
       const cover = await coverFrom(output).catch(() => null)
       if (cover) {
         coverKey = `${randomUUID()}.webp`
-        await drive.use('local').put(coverKey, cover)
+        await storageDisk().put(coverKey, cover)
       }
     }
     const released = await db.transaction(async (trx) => {
