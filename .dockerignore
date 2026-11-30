@@ -15,5 +15,4 @@ backend-build.tgz
 .agents
 .DS_Store
 docs
-tests
 coverage
