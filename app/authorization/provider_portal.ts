@@ -38,6 +38,7 @@ const allowed = new Set([
   'POST /admin/rentals/locations/:id/delete',
   'GET /admin/rentals/address-search',
   'GET /admin/rentals/address-reverse',
+  'GET /admin/rentals/address-link',
   // Drivers, and assigning them to with-driver bookings.
   'GET /admin/rentals/drivers',
   'GET /admin/rentals/drivers/new',

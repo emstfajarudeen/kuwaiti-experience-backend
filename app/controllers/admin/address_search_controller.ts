@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import env from '#start/env'
 import limiter from '@adonisjs/limiter/services/main'
+import { MapLinkError, resolveMapLink } from '#services/map_link'
 
 type PhotonFeature = {
   properties?: Record<string, unknown>
@@ -112,6 +113,42 @@ export default class AdminAddressSearchController {
     return 'error' in result
       ? response.status(result.status ?? 503).send({ error: result.error })
       : result
+  }
+
+  /** A pasted Google Maps link (or "lat, lng") becomes an address with coordinates. */
+  async fromLink({ request, response }: HttpContext) {
+    const text = String(request.input('url', '')).trim()
+    if (!text || text.length > 2000)
+      return response.status(422).send({ error: 'Paste a Google Maps link.' })
+    try {
+      await limiter.use({ requests: 30, duration: '1 minute' }).consume('cms-map-link-global')
+    } catch {
+      return response.status(429).send({ error: 'Too many links at once. Try again shortly.' })
+    }
+
+    let location
+    try {
+      location = await resolveMapLink(text)
+    } catch (error) {
+      if (error instanceof MapLinkError)
+        return response.status(422).send({ error: error.message, query: error.query })
+      throw error
+    }
+    const { latitude, longitude, name } = location
+    // The address text comes from the map; if that lookup is down, the link's place name or the
+    // coordinates still set the pin.
+    const reverse = await queryPhoton(
+      `reverse:${latitude.toFixed(5)},${longitude.toFixed(5)}`,
+      '/reverse',
+      { lat: String(latitude), lon: String(longitude), radius: '0.5', limit: '1', lang: 'en' }
+    )
+    const found = 'results' in reverse ? reverse.results?.[0]?.label : undefined
+    const label = (
+      name && found && !found.toLowerCase().startsWith(name.toLowerCase())
+        ? `${name}, ${found}`
+        : found || name || `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
+    ).slice(0, 300)
+    return { result: { id: `link:${latitude},${longitude}`, label, latitude, longitude } }
   }
 
   async reverse({ request, response }: HttpContext) {

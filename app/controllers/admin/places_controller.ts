@@ -73,6 +73,7 @@ export default class AdminPlacesPageController {
   async index({ request, inertia, session, admin }: HttpContext) {
     const requestedType = request.input('type')
     const requestedStatus = request.input('status')
+    const requestedCategory = Number(request.input('category'))
     const searchQuery = String(request.input('q', '')).trim()
     const sortParam = String(request.input('sort', 'updated_desc'))
     const page = Math.max(1, Number(request.input('page', 1)) || 1)
@@ -83,6 +84,27 @@ export default class AdminPlacesPageController {
       typeof requestedType === 'string' && types.some((type) => type.code === requestedType)
         ? requestedType
         : ''
+
+    // Category filter options follow the chosen type, so the list never offers a mismatch.
+    const categoryRows = await db
+      .from('categories as c')
+      .leftJoin('category_translations as t', function () {
+        this.on('t.category_id', '=', 'c.id').andOnVal('t.locale', '=', 'en')
+      })
+      .leftJoin('category_types as ct', 'ct.code', 'c.type')
+      .if(selectedType, (query) => query.where('c.type', selectedType))
+      .select('c.id', 'c.type', 'c.slug', 't.name', 'ct.name_en as type_name')
+      .orderBy('c.type')
+      .orderBy('c.sort_order')
+      .orderBy('c.id')
+    const categories = categoryRows.map((row) => ({
+      id: Number(row.id),
+      name: String(row.name || row.slug),
+      type_name: String(row.type_name || row.type),
+    }))
+    const selectedCategory = categories.some((category) => category.id === requestedCategory)
+      ? requestedCategory
+      : null
 
     const validStatuses = ['published', 'inactive', 'draft', 'archived']
     const selectedStatus =
@@ -97,7 +119,11 @@ export default class AdminPlacesPageController {
           this.on('t.place_id', '=', 'p.id').andOnVal('t.locale', '=', 'en')
         })
         .leftJoin('category_types as ct', 'ct.code', 'p.type')
+        .leftJoin('category_translations as cat', function () {
+          this.on('cat.category_id', '=', 'p.category_id').andOnVal('cat.locale', '=', 'en')
+        })
 
+      if (selectedCategory) q.where('p.category_id', selectedCategory)
       if (selectedType) {
         q.where('p.type', selectedType)
       }
@@ -129,7 +155,8 @@ export default class AdminPlacesPageController {
       'p.cover_image_key',
       'p.updated_at',
       't.title',
-      db.raw('COALESCE(ct.name_en, p.type) as type_name_en')
+      db.raw('COALESCE(ct.name_en, p.type) as type_name_en'),
+      'cat.name as category_name'
     )
 
     if (sortParam === 'updated_asc') {
@@ -153,6 +180,7 @@ export default class AdminPlacesPageController {
       coverUrl: cmsImageUrl(place.cover_image_key),
       title: place.title,
       type_name_en: place.type_name_en,
+      category_name: place.category_name ? String(place.category_name) : null,
       updated_at_local: formatKuwaitDateTime(place.updated_at),
     }))
 
@@ -170,6 +198,7 @@ export default class AdminPlacesPageController {
     const filters = {
       q: searchQuery,
       type: selectedType,
+      category: selectedCategory ? String(selectedCategory) : '',
       status: selectedStatus,
       sort: sortParam,
     }
@@ -183,7 +212,9 @@ export default class AdminPlacesPageController {
         error: (session.flashMessages.get('error') as string | undefined) ?? null,
         rows,
         types: types.map(({ code, name_en: nameEn }) => ({ code, name_en: nameEn })),
+        categories,
         selectedType,
+        selectedCategory: selectedCategory ? String(selectedCategory) : '',
         selectedStatus,
         searchQuery,
         selectedSort: sortParam,

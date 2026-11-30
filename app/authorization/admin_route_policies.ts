@@ -77,6 +77,7 @@ moduleRoutes(
     '/places/new',
     '/places/address-search',
     '/places/address-reverse',
+    '/places/address-link',
     '/places/:id/edit',
     '/places/:id',
     '/places/:id/save',
@@ -113,6 +114,7 @@ moduleRoutes(
       '/places',
       '/places/address-search',
       '/places/address-reverse',
+      '/places/address-link',
       '/places/:id',
       '/places/:id/preview',
       '/places/:id/explore',
@@ -390,7 +392,11 @@ add(
 
 add('GET', ['/admin/videos', '/admin/video-files/:key'], ['videos.view'])
 add('GET', ['/admin/videos/new'], ['videos.view', 'videos.create'])
-add('GET', ['/admin/videos/address-search', '/admin/videos/address-reverse'], ['videos.view'])
+add(
+  'GET',
+  ['/admin/videos/address-search', '/admin/videos/address-reverse', '/admin/videos/address-link'],
+  ['videos.view']
+)
 add('GET', ['/admin/videos/:id/edit'], ['videos.view', 'videos.update'])
 add('POST', ['/admin/videos'], ['videos.view', 'videos.create'])
 add('POST', ['/admin/videos/:id/save'], ['videos.view', 'videos.update'])
@@ -473,7 +479,15 @@ add(
   ['rental_bookings.view', 'rental_bookings.update']
 )
 add('POST', ['/admin/rentals/locations/:id/status'], ['rentals.view', 'rentals.update'])
-add('GET', ['/admin/rentals/address-search', '/admin/rentals/address-reverse'], ['rentals.view'])
+add(
+  'GET',
+  [
+    '/admin/rentals/address-search',
+    '/admin/rentals/address-reverse',
+    '/admin/rentals/address-link',
+  ],
+  ['rentals.view']
+)
 add(
   'POST',
   [

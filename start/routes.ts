@@ -91,6 +91,7 @@ router
     router.get('/places/new', [AdminPlacesPageController, 'create'])
     router.get('/places/address-search', [AdminAddressSearchController, 'search'])
     router.get('/places/address-reverse', [AdminAddressSearchController, 'reverse'])
+    router.get('/places/address-link', [AdminAddressSearchController, 'fromLink'])
     router.post('/places', [AdminPlacesPageController, 'save']).as('cms.places.create')
     router.get('/places/:id/edit', [AdminPlacesPageController, 'edit'])
     router.get('/account', [AdminAuthController, 'account'])
@@ -114,6 +115,9 @@ router
     router
       .get('/videos/address-reverse', [AdminAddressSearchController, 'reverse'])
       .as('cms.videos.address_reverse')
+    router
+      .get('/videos/address-link', [AdminAddressSearchController, 'fromLink'])
+      .as('cms.videos.address_link')
     router.post('/videos/reports/:id/status', [AdminVideosController, 'updateReport'])
     router.post('/videos/comments/:id/status', [AdminVideosController, 'updateComment'])
     router.get('/video-files/:key', [VideosController, 'adminFile'])
@@ -197,6 +201,9 @@ router
     router
       .get('/rentals/address-reverse', [AdminAddressSearchController, 'reverse'])
       .as('cms.rentals.address_reverse')
+    router
+      .get('/rentals/address-link', [AdminAddressSearchController, 'fromLink'])
+      .as('cms.rentals.address_link')
     router.get('/rentals/places', [AdminRentalsController, 'places'])
     router.get('/rentals/places/new', [AdminRentalsController, 'newPlace'])
     router

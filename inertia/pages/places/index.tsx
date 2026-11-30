@@ -16,6 +16,7 @@ type Place = {
   coverUrl: string | null
   title: string
   type_name_en: string
+  category_name: string | null
   updated_at_local: string | null
 }
 type Pagination = {
@@ -28,7 +29,7 @@ type Pagination = {
   prevPage: number
   nextPage: number
 }
-type Filters = { q: string; type: string; status: string; sort: string }
+type Filters = { q: string; type: string; category: string; status: string; sort: string }
 type Props = {
   adminName: string
   csrfToken: string
@@ -36,7 +37,9 @@ type Props = {
   error: string | null
   rows: Place[]
   types: Array<{ code: string; name_en: string }>
+  categories: Array<{ id: number; name: string; type_name: string }>
   selectedType: string
+  selectedCategory: string
   selectedStatus: string
   searchQuery: string
   selectedSort: string
@@ -50,7 +53,9 @@ export default function PlacesIndex({
   error,
   rows,
   types,
+  categories,
   selectedType,
+  selectedCategory,
   selectedStatus,
   searchQuery,
   selectedSort,
@@ -60,14 +65,20 @@ export default function PlacesIndex({
   const { can } = useAuthorization()
   const [deleting, setDeleting] = useState<Place | null>(null)
   const [changingStatus, setChangingStatus] = useState<number | null>(null)
-  const defaults = { q: '', type: '', status: '', sort: 'updated_desc' }
+  const defaults = { q: '', type: '', category: '', status: '', sort: 'updated_desc' }
   const serverFilters = useServerFilters(
     '/admin/places',
-    { q: searchQuery, type: selectedType, status: selectedStatus, sort: selectedSort },
+    {
+      q: searchQuery,
+      type: selectedType,
+      category: selectedCategory,
+      status: selectedStatus,
+      sort: selectedSort,
+    },
     defaults
   )
   const pageUrl = (page: number) =>
-    `/admin/places?${new URLSearchParams({ page: String(page), q: filters.q, type: filters.type, status: filters.status, sort: filters.sort })}`
+    `/admin/places?${new URLSearchParams({ page: String(page), q: filters.q, type: filters.type, category: filters.category, status: filters.status, sort: filters.sort })}`
   const changeStatus = (place: Place, checked: boolean) => {
     router.post(
       `/admin/places/${place.id}/${checked ? 'publish' : 'archive'}`,
@@ -116,8 +127,21 @@ export default function PlacesIndex({
               key: 'type',
               value: serverFilters.values.type,
               placeholder: 'All types',
-              onChange: (value) => serverFilters.setSelect('type', value),
+              // A new type has its own categories, so the category choice is cleared.
+              onChange: (value) => serverFilters.setMany({ type: value, category: '' }),
               options: types.map((type) => ({ value: type.code, label: type.name_en })),
+            },
+            {
+              key: 'category',
+              value: serverFilters.values.category,
+              placeholder: 'All categories',
+              searchable: true,
+              onChange: (value) => serverFilters.setSelect('category', value),
+              options: categories.map((category) => ({
+                value: String(category.id),
+                // Without a type chosen, the type tells same-named categories apart.
+                label: selectedType ? category.name : `${category.name} · ${category.type_name}`,
+              })),
             },
             {
               key: 'status',
@@ -183,6 +207,13 @@ export default function PlacesIndex({
                     title: 'Type',
                     dataIndex: 'type_name_en',
                     render: (name: string) => <span className="type-chip">{name}</span>,
+                  },
+                  {
+                    title: 'Category',
+                    dataIndex: 'category_name',
+                    render: (name: string | null) => (
+                      <span className="tw:whitespace-nowrap">{name || '—'}</span>
+                    ),
                   },
                   {
                     title: 'Last Edit',

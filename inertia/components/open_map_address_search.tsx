@@ -22,6 +22,11 @@ type Props = {
   reverseUrl?: string
 }
 
+/** A pasted map link or "lat, lng" is read for its location instead of searched as text. */
+const isMapLink = (text: string) =>
+  /^https?:\/\//i.test(text.trim()) ||
+  /^\s*-?\d{1,3}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/.test(text)
+
 export default function OpenMapAddressSearch({
   value,
   onChange,
@@ -50,7 +55,47 @@ export default function OpenMapAddressSearch({
     }
   }, [])
 
+  // The same area's link endpoint: /admin/<area>/address-link.
+  const linkUrl = searchUrl.replace(/address-search$/, 'address-link')
+
+  async function readMapLink(link: string) {
+    const requestId = ++requestNumber.current
+    window.clearTimeout(searchTimer.current)
+    setLoading(true)
+    setError(null)
+    setSearched(false)
+    setOpen(false)
+    try {
+      const response = await fetch(`${linkUrl}?url=${encodeURIComponent(link.trim())}`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+      const data = (await response.json()) as {
+        result?: AddressResult
+        error?: string
+        query?: string | null
+      }
+      if (requestId !== requestNumber.current) return
+      if (data.query) {
+        // A name-only link: search that name so the admin picks the place, never a guess.
+        onChange?.(data.query)
+        onAddressEdited()
+        await searchAddress(data.query)
+        setError(data.error ?? null)
+        return
+      }
+      if (!response.ok || !data.result) throw new Error(data.error || 'Could not read this link.')
+      selectResult(data.result)
+    } catch (cause) {
+      if (requestId !== requestNumber.current) return
+      setError(cause instanceof Error ? cause.message : 'Could not read this link.')
+    } finally {
+      if (requestId === requestNumber.current) setLoading(false)
+    }
+  }
+
   async function searchAddress(query: string) {
+    if (isMapLink(query)) return readMapLink(query)
     const trimmed = query.trim()
     const requestId = ++requestNumber.current
     if (trimmed.length < 3) {
@@ -63,13 +108,10 @@ export default function OpenMapAddressSearch({
     setError(null)
     setSearched(false)
     try {
-      const response = await fetch(
-        `${searchUrl}?q=${encodeURIComponent(trimmed)}`,
-        {
-          credentials: 'same-origin',
-          headers: { Accept: 'application/json' },
-        }
-      )
+      const response = await fetch(`${searchUrl}?q=${encodeURIComponent(trimmed)}`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
       const data = (await response.json()) as { results?: AddressResult[]; error?: string }
       if (!response.ok) throw new Error(data.error || 'Map search is unavailable.')
       if (requestId !== requestNumber.current) return
@@ -156,7 +198,7 @@ export default function OpenMapAddressSearch({
         options={results.map((result) => ({ value: result.label, label: result.label }))}
         onChange={editAddress}
         onSearch={(query) => {
-          if (query.trim().length >= 3) {
+          if (query.trim().length >= 3 && !isMapLink(query)) {
             const scheduledQuery = query
             window.clearTimeout(searchTimer.current)
             searchTimer.current = window.setTimeout(() => void searchAddress(scheduledQuery), 500)
@@ -176,9 +218,16 @@ export default function OpenMapAddressSearch({
           aria-label="Address"
           name={name}
           maxLength={300}
-          placeholder="Search for a place or address"
+          placeholder="Search for a place, or paste a Google Maps link"
           enterButton="Search map"
           loading={loading}
+          onPaste={(event) => {
+            const pasted = event.clipboardData.getData('text')
+            if (!isMapLink(pasted)) return
+            event.preventDefault()
+            onChange?.(pasted.trim())
+            void readMapLink(pasted)
+          }}
           onSearch={(query) => {
             window.clearTimeout(searchTimer.current)
             void searchAddress(query)
@@ -197,8 +246,8 @@ export default function OpenMapAddressSearch({
         onSelectLocation={selectMapLocation}
       />
       <p className="tw:mt-2 tw:text-xs tw:text-[var(--muted)]">
-        Search as you type or click the map to set the address and coordinates. Manual address entry
-        is also available.
+        Search as you type, paste a Google Maps link, or click the map to set the address and
+        coordinates. Manual address entry is also available.
       </p>
     </div>
   )
