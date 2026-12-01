@@ -406,6 +406,7 @@ router
       .get('/places/:slug', [ExploreController, 'place'])
       .as('explore.ExploreController.get.places_slug')
     router.get('/videos', [VideosController, 'index'])
+    router.get('/videos/categories', [VideosController, 'categories'])
     router.get('/videos/report-reasons', [VideosController, 'reasons'])
     router.get('/videos/:id', [VideosController, 'show'])
     router.get('/videos/:id/comments', [VideosController, 'comments'])

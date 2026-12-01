@@ -164,6 +164,38 @@ test.group('Videos', (group) => {
     assert.equal(item.actions.phone, '+96512345678')
   })
 
+  test('video categories list only categories with visible videos', async ({ assert }) => {
+    const { insertVideo } = await seed()
+    await db.table('category_types').insert({ code: 'attraction', name_en: 'Attractions' })
+    const category = async (slug: string, name: string, sort: number, active = true) => {
+      const [id] = await db
+        .table('categories')
+        .insert({ type: 'attraction', slug, sort_order: sort, active, created_at: new Date() })
+      await db.table('category_translations').insert({ category_id: id, locale: 'en', name })
+      return Number(id)
+    }
+    const cafes = await category('cafes', 'Cafes', 2)
+    const parks = await category('parks', 'Parks', 1)
+    const empty = await category('empty', 'Empty', 3)
+    const draftOnly = await category('draft-only', 'Draft only', 4)
+    await insertVideo(1, 'published', { category_id: cafes })
+    await insertVideo(2, 'published', { category_id: cafes })
+    await insertVideo(3, 'published', { category_id: parks })
+    await insertVideo(4, 'draft', { category_id: draftOnly })
+    const result = await pub.videoCategories('en')
+    assert.deepEqual(
+      result.data.map((c) => [c.id, c.name, c.video_count]),
+      [
+        [parks, 'Parks', 1],
+        [cafes, 'Cafes', 2],
+      ]
+    )
+    assert.notInclude(
+      result.data.map((c) => c.id),
+      empty
+    )
+  })
+
   test('likes and saves are idempotent and keep counts', async ({ assert }) => {
     const { insertVideo, customers } = await seed()
     const id = await insertVideo(1)

@@ -224,6 +224,41 @@ export async function feed(
   }
 }
 
+/** Categories that at least one visible video uses, for the Videos page filter chips. */
+export async function videoCategories(locale: PublicLocale) {
+  const counts = (await visible(db.from('videos'))
+    .whereNotNull('videos.category_id')
+    .groupBy('videos.category_id')
+    .select('videos.category_id')
+    .count('* as video_count')) as Row[]
+  if (!counts.length) return { data: [] }
+  const ids = counts.map((row) => Number(row.category_id))
+  const [categories, translations] = await Promise.all([
+    db
+      .from('categories')
+      .whereIn('id', ids)
+      .where('active', true)
+      .orderBy('sort_order')
+      .orderBy('id'),
+    db.from('category_translations').whereIn('category_id', ids),
+  ])
+  const countById = new Map(counts.map((row) => [Number(row.category_id), Number(row.video_count)]))
+  return {
+    data: (categories as Row[]).map((category) => {
+      const list = (translations as Row[]).filter((row) => Number(row.category_id) === category.id)
+      const name = (
+        list.find((row) => row.locale === locale) ?? list.find((row) => row.locale === 'en')
+      )?.name
+      return {
+        id: Number(category.id),
+        slug: category.slug as string,
+        name: name ?? category.slug,
+        video_count: countById.get(Number(category.id)) ?? 0,
+      }
+    }),
+  }
+}
+
 export async function savedFeed(
   params: Record<string, unknown>,
   locale: PublicLocale,

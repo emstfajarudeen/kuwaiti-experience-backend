@@ -48,6 +48,11 @@ export default class VideosController {
     )
   }
 
+  async categories({ request, response }: HttpContext) {
+    response.header('Cache-Control', 'no-store')
+    return videos.videoCategories(publicLanguage(request.header('accept-language')))
+  }
+
   async reasons({ request }: HttpContext) {
     return { data: videos.reportReasons(publicLanguage(request.header('accept-language'))) }
   }
