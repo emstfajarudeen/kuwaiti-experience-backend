@@ -99,6 +99,12 @@ export function swapRentalMailer(replacement: RentalMailer) {
   }
 }
 
+/** Sends one email through the configured mailer; throws when email is not configured. */
+export async function sendEmail(email: OutgoingEmail) {
+  if (!mailer.configured()) throw new Error(NOT_CONFIGURED)
+  return mailer.send(email)
+}
+
 export type ProviderEmailKind = 'confirmed' | 'cancelled'
 
 const escapeHtml = (value: unknown) =>
