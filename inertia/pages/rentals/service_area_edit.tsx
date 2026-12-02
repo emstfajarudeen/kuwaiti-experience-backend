@@ -1,6 +1,7 @@
 import { Form, Input, InputNumber } from 'antd'
 import AdminLayout from '../../layouts/admin_layout'
 import PlaceLocationMap from '../../components/place_location_map'
+import MapLinkInput from '../../components/map_link_input'
 import {
   FormField,
   FormSection,
@@ -41,6 +42,12 @@ function PinField() {
   return (
     <div className="tw:col-span-full">
       <span className="tw:text-[13px] tw:font-semibold">Map pin</span>
+      <MapLinkInput
+        linkUrl="/admin/rentals/address-link"
+        onLocation={(lat, lng) =>
+          form.setFieldsValue({ latitude: String(lat), longitude: String(lng) })
+        }
+      />
       <PlaceLocationMap
         latitude={latitude}
         longitude={longitude}
@@ -54,8 +61,8 @@ function PinField() {
         </p>
       ) : (
         <p className="tw:mt-2 tw:text-[12px] tw:text-brand-muted">
-          Click the middle of the area, or use My location. Scroll to zoom. An address belongs to
-          the area whose pin is nearest.
+          Paste a map link above, click the middle of the area, or use My location. Scroll to zoom.
+          An address belongs to the area whose pin is nearest.
         </p>
       )}
       {['latitude', 'longitude'].map((name) => (

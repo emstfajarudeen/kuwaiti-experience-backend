@@ -1,6 +1,7 @@
 import { Form, Input, InputNumber } from 'antd'
 import AdminLayout from '../../layouts/admin_layout'
 import PlaceLocationMap from '../../components/place_location_map'
+import MapLinkInput from '../../components/map_link_input'
 import {
   FormField,
   FormSection,
@@ -36,6 +37,12 @@ function PinField() {
   return (
     <div className="tw:col-span-full">
       <span className="tw:text-[13px] tw:font-semibold">Map pin</span>
+      <MapLinkInput
+        linkUrl="/admin/rentals/address-link"
+        onLocation={(lat, lng) =>
+          form.setFieldsValue({ latitude: String(lat), longitude: String(lng) })
+        }
+      />
       <PlaceLocationMap
         latitude={latitude}
         longitude={longitude}
@@ -43,7 +50,9 @@ function PinField() {
           form.setFieldsValue({ latitude: String(lat), longitude: String(lng) })
         }
       />
-      <p className="tw:mt-2 tw:text-[12px] tw:text-brand-muted">Click the map to place the pin.</p>
+      <p className="tw:mt-2 tw:text-[12px] tw:text-brand-muted">
+        Paste a map link above, or click the map to place the pin.
+      </p>
       {['latitude', 'longitude'].map((name) => (
         <Form.Item key={name} name={name} hidden>
           <Input />
