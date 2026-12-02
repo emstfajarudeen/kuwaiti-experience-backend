@@ -40,6 +40,11 @@ export default function RichTextField({
     const editor = editorRef.current
     const formatInput = formatRef.current
     if (!source || !editor || !formatInput) return
+    // The hidden inputs are written here, not through React's defaultValue: React rewrites
+    // a hidden input's defaultValue (which is its value) on every re-render, which wiped
+    // the synced body and reset the format to plain_text before the form was posted.
+    source.value = value
+    formatInput.value = format
     let disposed = false
     let toolbar: HTMLElement | null = null
     let submitHandler: (() => void) | undefined
@@ -126,8 +131,8 @@ export default function RichTextField({
           )}
         </span>
       </label>
-      <input ref={formatRef} type="hidden" name={formatName} defaultValue={format} />
-      <input ref={sourceRef} type="hidden" id={`${id}-source`} name={name} defaultValue={value} />
+      <input ref={formatRef} type="hidden" name={formatName} />
+      <input ref={sourceRef} type="hidden" id={`${id}-source`} name={name} />
       {hint && <p className="tw:m-0 tw:text-sm tw:text-brand-muted">{hint}</p>}
       <div
         ref={editorRef}
