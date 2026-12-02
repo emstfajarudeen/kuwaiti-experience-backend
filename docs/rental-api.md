@@ -154,12 +154,12 @@ Common errors: `409 VEHICLE_UNAVAILABLE`, `409 TOO_MANY_PENDING_BOOKINGS` (max 3
 
 ## 6. Provider emails
 
-When a booking is confirmed, the provider gets an email with the reference, customer name and phone, vehicle, pickup and return times and locations, driver option, the amount to collect at pickup, the mileage limit and extra-km rate, the rental terms and the customer's notes. Cancelling a confirmed booking (by the customer, by staff, or through a refund) sends a cancellation email. Emails go to the provider's email address in the CMS through Resend. Each attempt is logged on the CMS booking page with its result, and staff can send it again from there. Delivery problems never block the booking.
+When a booking is confirmed, the provider gets an email with the reference, customer name and phone, vehicle, pickup and return times and locations, driver option, the amount to collect at pickup, the mileage limit and extra-km rate, the rental terms and the customer's notes. Cancelling a confirmed booking (by the customer, by staff, or through a refund) sends a cancellation email. Emails go to the provider's email address in the CMS through Mailjet. Each attempt is logged on the CMS booking page with its result, and staff can send it again from there. Delivery problems never block the booking.
 
 ## 7. Server setup
 
 - Run all migrations up to `1760000000035_rental_documents_and_drivers` (`node ace migration:run --force`).
-- Set `RESEND_API_KEY` and `RENTAL_EMAIL_FROM` (a sender on a domain verified in Resend, for example `Kuwaiti Experience <bookings@example.com>`). `RENTAL_EMAIL_REPLY_TO` is optional. Without them, provider emails are logged as not sent. Add an email address to each provider in the CMS.
+- Set `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` and `RENTAL_EMAIL_FROM` (a sender address validated in Mailjet, for example `Kuwaiti Experience <bookings@example.com>`). `RENTAL_EMAIL_REPLY_TO` is optional. Without them, provider emails are logged as not sent. Add an email address to each provider in the CMS.
 - Set `MYFATOORAH_API_KEY` and `MYFATOORAH_BASE_URL`. The default is the test URL `https://apitest.myfatoorah.com`; Kuwait live is `https://api.myfatoorah.com`. `APP_API_BASE_URL` (or `APP_URL`) must be publicly reachable for the payment callback.
 - In the MyFatoorah portal, point the webhook at `https://<api-origin>/api/v2/rentals/payments/webhook`. Webhooks only trigger a status pull from the MyFatoorah API, so webhook signatures are not relied on.
 - In the CMS, add providers, locations and vehicles, then publish the vehicles. Set the booking fee and rules under **Rental fleet → Settings**. Grant staff the `rentals.*`, `rental_bookings.*` and `rental_reviews.*` permissions.

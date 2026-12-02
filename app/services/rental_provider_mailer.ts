@@ -18,38 +18,77 @@ export interface RentalMailer {
   send(email: OutgoingEmail): Promise<{ id: string | null }>
 }
 
-/** Sends through the Resend HTTP API (https://resend.com/docs/api-reference/emails/send-email). */
-class ResendMailer implements RentalMailer {
+/** Splits `Name <email@x.com>` into its parts; a bare address has no name. */
+export function parseAddress(value: string) {
+  const match = value.trim().match(/^(.*?)\s*<([^>]+)>$/)
+  if (!match) return { email: value.trim(), name: undefined }
+  const name = match[1].trim().replace(/^"(.*)"$/, '$1')
+  return { email: match[2].trim(), name: name || undefined }
+}
+
+/** Sends through the Mailjet Send API v3.1 (https://dev.mailjet.com/email/guides/send-api-v31/). */
+class MailjetMailer implements RentalMailer {
   configured() {
-    return Boolean(env.get('RESEND_API_KEY')?.release() && env.get('RENTAL_EMAIL_FROM'))
+    return Boolean(
+      env.get('MAILJET_API_KEY') &&
+        env.get('MAILJET_SECRET_KEY')?.release() &&
+        env.get('RENTAL_EMAIL_FROM')
+    )
   }
 
   async send(email: OutgoingEmail) {
-    const key = env.get('RESEND_API_KEY')?.release()
+    const key = env.get('MAILJET_API_KEY')
+    const secret = env.get('MAILJET_SECRET_KEY')?.release()
     const from = env.get('RENTAL_EMAIL_FROM')
-    if (!key || !from) throw new Error('Email delivery is not configured')
+    if (!key || !secret || !from) throw new Error('Email delivery is not configured')
     const replyTo = env.get('RENTAL_EMAIL_REPLY_TO')
-    const response = await fetch('https://api.resend.com/emails', {
+    const sender = parseAddress(from)
+    const response = await fetch('https://api.mailjet.com/v3.1/send', {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: {
+        'Authorization': `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
-        from,
-        to: [email.to],
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-        ...(replyTo ? { reply_to: replyTo } : {}),
+        Messages: [
+          {
+            From: { Email: sender.email, ...(sender.name ? { Name: sender.name } : {}) },
+            To: [{ Email: email.to }],
+            Subject: email.subject,
+            TextPart: email.text,
+            HTMLPart: email.html,
+            ...(replyTo ? { ReplyTo: { Email: parseAddress(replyTo).email } } : {}),
+          },
+        ],
       }),
       signal: AbortSignal.timeout(10_000),
     })
-    const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string }
-    if (!response.ok)
-      throw new Error(`Resend responded ${response.status}: ${body.message ?? 'unknown error'}`)
-    return { id: body.id ?? null }
+    type MailjetBody = {
+      ErrorMessage?: string
+      Messages?: Array<{
+        Status?: string
+        To?: Array<{ MessageID?: number | string; MessageUUID?: string }>
+        Errors?: Array<{ ErrorMessage?: string }>
+      }>
+    }
+    const body = (await response.json().catch(() => ({}))) as MailjetBody
+    const message = body.Messages?.[0]
+    if (!response.ok || message?.Status !== 'success') {
+      const reason =
+        message?.Errors?.map((error) => error.ErrorMessage).filter(Boolean).join('; ') ||
+        body.ErrorMessage ||
+        'unknown error'
+      throw new Error(`Mailjet responded ${response.status}: ${reason}`)
+    }
+    const id = message.To?.[0]?.MessageID
+    return { id: id === undefined ? null : String(id) }
   }
 }
 
-let mailer: RentalMailer = new ResendMailer()
+const NOT_CONFIGURED =
+  'Email delivery is not configured (MAILJET_API_KEY, MAILJET_SECRET_KEY, RENTAL_EMAIL_FROM).'
+
+let mailer: RentalMailer = new MailjetMailer()
 
 /** Replaces the mailer (tests only). Returns a function that restores the previous one. */
 export function swapRentalMailer(replacement: RentalMailer) {
@@ -188,7 +227,7 @@ export async function sendProviderEmail(
     if (!mailer.configured())
       return await record('skipped', {
         recipient,
-        error: 'Email delivery is not configured (RESEND_API_KEY, RENTAL_EMAIL_FROM).',
+        error: NOT_CONFIGURED,
       })
     const customer = await db
       .from('customers')
@@ -216,7 +255,7 @@ export async function sendProviderPortalEmail(
   { recipient, url, name }: { recipient: string; url: string; name?: string }
 ) {
   if (!mailer.configured())
-    throw new Error('Email delivery is not configured (RESEND_API_KEY, RENTAL_EMAIL_FROM).')
+    throw new Error(NOT_CONFIGURED)
   const greeting = name ? `Hello ${name},` : 'Hello,'
   const invite = kind === 'invite'
   const subject = invite
