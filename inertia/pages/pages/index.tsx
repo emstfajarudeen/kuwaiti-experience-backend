@@ -43,6 +43,11 @@ export default function PagesIndex({
       <section className="panel table-panel tw:mb-6 tw:overflow-hidden tw:rounded-cms-lg tw:border tw:border-brand-line tw:bg-white tw:shadow-[0_4px_14px_rgba(0,23,46,0.06),0_1px_3px_rgba(0,23,46,0.04)] tw:overflow-hidden tw:p-0">
         <div className="panel-heading tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-brand-line-subtle tw:bg-white tw:px-6 tw:py-5">
           <h2>Pages ({rows.length})</h2>
+          {can('pages.create') && (
+            <a className="button primary" href="/admin/pages/new">
+              + Create page
+            </a>
+          )}
         </div>
         <TableToolbar
           search={{
