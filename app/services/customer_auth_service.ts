@@ -10,7 +10,15 @@ import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { customer, iso } from '../serializers/customer.js'
 import { ApiError } from './api_error.js'
-import { assertSmsConfigured, fixedOtpEnabled, otpSecret, sendSms } from './customer_sms_service.js'
+import {
+  TWILIO_CODE,
+  assertSmsConfigured,
+  checkTwilioCode,
+  fixedOtpEnabled,
+  otpProvider,
+  otpSecret,
+  sendSms,
+} from './customer_sms_service.js'
 import { eraseProfilePhoto } from './customer_photo_service.js'
 import { recountComments, recountVideos } from './video_counter_service.js'
 
@@ -37,6 +45,8 @@ export async function requestOtp(
     )
   }
   const fixedOtp = fixedOtpEnabled()
+  // With Twilio Verify, Twilio makes, sends and checks the code; we keep the challenge and limits.
+  const viaTwilio = otpProvider() === 'twilio'
   const sendWindowMs = fixedOtp ? 60000 : 3600000
   const sendLimit = fixedOtp ? 10 : 5
   let code = fixedOtp ? '2580' : String(randomInt(0, 10000)).padStart(4, '0')
@@ -96,10 +106,11 @@ export async function requestOtp(
         'Wait before requesting another verification code'
       )
     }
-    while (!fixedOtp && row.code_hash === codeHash(row.id, code))
-      code = String(randomInt(0, 10000)).padStart(4, '0')
+    if (!viaTwilio)
+      while (!fixedOtp && row.code_hash === codeHash(row.id, code))
+        code = String(randomInt(0, 10000)).padStart(4, '0')
     const fields = {
-      code_hash: codeHash(row.id, code),
+      code_hash: viaTwilio ? TWILIO_CODE : codeHash(row.id, code),
       attempt_count: 0,
       send_count: inWindow ? Number(row.send_count) + 1 : 1,
       send_window_at: inWindow ? row.send_window_at : new Date(),
@@ -149,10 +160,10 @@ export async function verifyOtp(id: string, code: string, identity?: CustomerIde
       row.attempt_count >= 5
     )
       return null
-    const matches = timingSafeEqual(
-      Buffer.from(row.code_hash, 'hex'),
-      Buffer.from(codeHash(id, code), 'hex')
-    )
+    const matches =
+      row.code_hash === TWILIO_CODE
+        ? await checkTwilioCode(row.phone_e164, code)
+        : timingSafeEqual(Buffer.from(row.code_hash, 'hex'), Buffer.from(codeHash(id, code), 'hex'))
     await trx
       .from('customer_otp_challenges')
       .where('id', id)

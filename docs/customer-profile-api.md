@@ -39,7 +39,7 @@ Keep the current phone until the new one has been verified. The user must have a
 
 The proof is bound to both the customer and the session that requested it. It cannot be used by another session/customer, or exchanged for a login/registration session. Normal sign-in proofs cannot change a phone. Wrong, expired or reused proof is rejected without changing any profile fields. The server rechecks phone uniqueness at save time. A successful phone change updates `phone_verified_at`, revokes every other customer session and refresh token, and keeps the initiating session valid. The Customer ID and owned data remain unchanged.
 
-Errors: 422 `PHONE_UNCHANGED`, `PHONE_VERIFICATION_REQUIRED`, `PHONE_MISMATCH`, `INVALID_OTP`, `INVALID_CHALLENGE`; 409 `PHONE_IN_USE`; 401 `INVALID_VERIFICATION`; existing rate-limit codes. Phone verification still returns 503 until the SMS adapter is configured, as previously requested. Names, email and photos work independently of SMS configuration.
+Errors: 422 `PHONE_UNCHANGED`, `PHONE_VERIFICATION_REQUIRED`, `PHONE_MISMATCH`, `INVALID_OTP`, `INVALID_CHALLENGE`; 409 `PHONE_IN_USE`; 401 `INVALID_VERIFICATION`; existing rate-limit codes. Phone verification still returns 503 until Twilio Verify is configured. Names, email and photos work independently of SMS configuration.
 
 ## Profile photo
 
