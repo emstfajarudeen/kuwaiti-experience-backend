@@ -183,6 +183,14 @@ export async function listCategories(type: string, locale: 'en' | 'ar') {
     })
     .where('c.type', type)
     .where('c.active', true)
+    // Hide categories with no published places.
+    .whereExists(
+      db
+        .from('places as p')
+        .whereRaw('p.category_id = c.id')
+        .where('p.status', 'published')
+        .where('p.published_at', '<=', db.raw('CURRENT_TIMESTAMP'))
+    )
     .select('c.id', 'c.slug', db.raw(`${localizedSql('name', locale)} as name`))
     .orderBy('c.sort_order')
     .orderBy('c.id')
@@ -201,9 +209,21 @@ export async function homeContent(locale: 'en' | 'ar') {
     locale === 'ar' ? await db.from('home_content').where('locale', 'ar').first() : null
   const homeText = (field: string) =>
     locale === 'ar' ? localizedText(english?.[field], arabic?.[field]) : english?.[field]
-  const categoryTypes = await publicCategoryTypes(locale)
+  // Only types with at least one published place, so the website never shows an empty category.
+  const typesWithPlaces = new Set(
+    (
+      await db
+        .from('places')
+        .where('status', 'published')
+        .where('published_at', '<=', db.raw('CURRENT_TIMESTAMP'))
+        .distinct('type')
+    ).map((row) => String(row.type))
+  )
+  const categoryTypes = (await publicCategoryTypes(locale)).filter((type) =>
+    typesWithPlaces.has(type.type)
+  )
   const codes = categoryTypes.map((type) => type.type)
-  const featured = await Promise.all(
+  const sections = await Promise.all(
     codes.map(async (type) => {
       const rows = await placeQuery(locale)
         .where('p.type', type)
@@ -213,6 +233,8 @@ export async function homeContent(locale: 'en' | 'ar') {
       return { type, places: rows.map((row) => placeCard(row)) }
     })
   )
+  // The website shows one section per entry, so leave out types with no featured places.
+  const featured = sections.filter((section) => section.places.length > 0)
   const settings = await publicSettings()
   return {
     data: {
@@ -225,8 +247,7 @@ export async function homeContent(locale: 'en' | 'ar') {
             : english?.hero_image_key
         ),
       },
-      discoveryEyebrow:
-        homeText('discovery_eyebrow') ?? 'EVERYTHING IN ONE PLACE',
+      discoveryEyebrow: homeText('discovery_eyebrow') ?? 'EVERYTHING IN ONE PLACE',
       discoveryTitle: homeText('discovery_title') ?? 'What would you like to do?',
       discoveryDescription:
         homeText('discovery_description') ??

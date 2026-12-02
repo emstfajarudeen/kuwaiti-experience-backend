@@ -83,7 +83,10 @@ test.group('Content lifecycle', (group) => {
     const hidden = await client.get('/api/v1/places/test-landmark')
     hidden.assertStatus(404)
     const draftHome = await client.get('/api/v1/home')
-    assert.deepEqual(draftHome.body().data.featured[0].places, [])
+    assert.notInclude(
+      draftHome.body().data.featured.map((section: { type: string }) => section.type),
+      'attraction'
+    )
     const preview = await client
       .get(`/api/v1/admin/places/${placeId}/preview`)
       .header('Authorization', auth)
@@ -111,7 +114,10 @@ test.group('Content lifecycle', (group) => {
       .json({ ...payload, featured: false })
     unfeatured.assertStatus(200)
     const homeWithoutFeatured = await client.get('/api/v1/home')
-    assert.deepEqual(homeWithoutFeatured.body().data.featured[0].places, [])
+    assert.notInclude(
+      homeWithoutFeatured.body().data.featured.map((section: { type: string }) => section.type),
+      'attraction'
+    )
     assert.equal(unfeatured.body().data.id, placeId)
     const stored = await db.from('places').where('id', placeId).first()
     assert.equal(stored.cover_image_key, coverKey, 'JSON place updates keep the uploaded cover')

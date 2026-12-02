@@ -36,6 +36,24 @@ test.group('Category type master', (group) => {
       ])
       .onConflict('code')
       .merge()
+    // Types are only listed on the website home when they have a published place.
+    const yesterday = new Date(Date.now() - 86_400_000)
+    await db.table('places').insert([
+      {
+        type: 'attraction',
+        slug: 'tower',
+        status: 'published',
+        published_at: yesterday,
+        created_at: yesterday,
+      },
+      {
+        type: 'restaurant',
+        slug: 'diner',
+        status: 'published',
+        published_at: yesterday,
+        created_at: yesterday,
+      },
+    ])
     const login = await loginAdmin('types@example.com', 'a-very-long-test-password')
     const token = login.accessToken
     const updated = await client
@@ -111,7 +129,11 @@ test.group('Category type master', (group) => {
     created.assertStatus(201)
     const tile = await client.get('/api/v1/home')
     tile.assertStatus(200)
-    assert.equal(tile.body().data.categoryTypes[0].type, 'museum')
+    assert.notInclude(
+      tile.body().data.categoryTypes.map((type: { type: string }) => type.type),
+      'museum',
+      'a type with no places is not listed'
+    )
     const category = await client
       .post('/api/v1/admin/categories')
       .header('Authorization', auth)
@@ -125,6 +147,25 @@ test.group('Category type master', (group) => {
       addressEn: 'Kuwait City',
     })
     place.assertStatus(201)
+    const emptyCategories = await client.get('/api/v1/categories?type=museum')
+    assert.deepEqual(
+      emptyCategories.body().data,
+      [],
+      'a category with no published places is hidden'
+    )
+    await db
+      .from('places')
+      .where('id', place.body().data.id)
+      .update({
+        category_id: category.body().data.id,
+        status: 'published',
+        published_at: new Date(Date.now() - 60_000),
+      })
+    const categories = await client.get('/api/v1/categories?type=museum')
+    assert.deepEqual(
+      categories.body().data.map((row: { slug: string }) => row.slug),
+      ['art']
+    )
     await db.table('site_settings').insert({
       id: 1,
       brand_name: 'The Kuwaiti Experience',
@@ -134,7 +175,7 @@ test.group('Category type master', (group) => {
     const home = await client.get('/api/v1/home')
     home.assertStatus(200)
     assert.equal(home.body().data.categoryTypes[0].type, 'museum')
-    assert.deepEqual(home.body().data.featured, [{ type: 'museum', places: [] }])
+    assert.deepEqual(home.body().data.featured, [], 'types with no featured places are left out')
     assert.notProperty(home.body().data, 'categories')
     assert.deepEqual(home.body().data.app, {
       appStoreUrl: 'https://apps.apple.com/app/example',
