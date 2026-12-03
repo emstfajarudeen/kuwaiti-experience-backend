@@ -3,6 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
 import { Secret } from '@adonisjs/core/helpers'
 import env from '#start/env'
+import logger from '@adonisjs/core/services/logger'
 import { setTestSmsSender } from '../../app/services/customer_sms_service.js'
 
 const base = '/api/v2/customer'
@@ -14,12 +15,14 @@ test.group('Phone OTP through Twilio Verify', (group) => {
   let calls: Call[] = []
   let approvedCode = '4321'
   let twilioDown = false
+  let twilioRefusal: Record<string, unknown> | null = null
 
   group.each.setup(async () => {
     await limiter.clear()
     setTestSmsSender()
     calls = []
     twilioDown = false
+    twilioRefusal = null
     env.set('TWILIO_ACCOUNT_SID', 'ACtest')
     env.set('TWILIO_AUTH_TOKEN', new Secret('test-token'))
     env.set('TWILIO_VERIFY_SERVICE_SID', 'VAtest')
@@ -29,6 +32,7 @@ test.group('Phone OTP through Twilio Verify', (group) => {
       const form = new URLSearchParams(String(init?.body))
       calls.push({ url, form, auth: new Headers(init?.headers).get('authorization') })
       if (twilioDown) return Response.json({ code: 20500 }, { status: 500 })
+      if (twilioRefusal) return Response.json(twilioRefusal, { status: 403 })
       if (url.endsWith('/Verifications'))
         return Response.json({ status: 'pending' }, { status: 201 })
       return Response.json({
@@ -70,5 +74,40 @@ test.group('Phone OTP through Twilio Verify', (group) => {
     const failed = await client.post(`${base}/auth/otp`).json({ phone_e164: phone })
     failed.assertStatus(503)
     assert.equal(failed.body().error.code, 'OTP_DELIVERY_FAILED')
+  })
+
+  test('a Twilio refusal logs its code and reason, never the full phone or links', async ({
+    client,
+    assert,
+  }) => {
+    twilioRefusal = {
+      code: 21608,
+      message:
+        'To send messages to unverified numbers, you must have an approved Primary Compliance Profile. Go to https://console.twilio.com/account/ACsecret/profile to create it.',
+    }
+    const logged: Array<{ data: Record<string, unknown>; message: string }> = []
+    const realWarn = logger.warn
+    logger.warn = ((data: Record<string, unknown>, message: string) => {
+      logged.push({ data, message })
+    }) as typeof logger.warn
+    try {
+      const failed = await client.post(`${base}/auth/otp`).json({ phone_e164: phone })
+      failed.assertStatus(503)
+      assert.equal(failed.body().error.code, 'OTP_DELIVERY_FAILED')
+    } finally {
+      logger.warn = realWarn
+    }
+    const entry = logged.find((log) => log.message === 'Twilio Verify request failed')
+    assert.exists(entry)
+    assert.include(entry!.data, {
+      twilioAction: 'send',
+      httpStatus: 403,
+      twilioCode: 21608,
+      phone: '***0888',
+    })
+    assert.include(String(entry!.data.twilioReason), 'Primary Compliance Profile')
+    assert.include(String(entry!.data.twilioReason), '[link]')
+    assert.notInclude(JSON.stringify(entry!.data), 'ACsecret')
+    assert.notInclude(JSON.stringify(entry!.data), phone)
   })
 })

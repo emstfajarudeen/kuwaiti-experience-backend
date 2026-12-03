@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app'
+import logger from '@adonisjs/core/services/logger'
 import env from '#start/env'
 import { ApiError } from './api_error.js'
 
@@ -65,9 +66,41 @@ async function twilioRequest(path: string, form: Record<string, string>) {
       body: new URLSearchParams(form),
     }
   )
-  const body = (await response.json().catch(() => ({}))) as { status?: string; code?: number }
+  const body = (await response.json().catch(() => ({}))) as {
+    status?: string
+    code?: number
+    message?: string
+  }
   return { status: response.status, body }
 }
+
+/** Last 4 digits only, enough to match a support report. */
+const maskPhone = (phone: string) => `***${phone.slice(-4)}`
+
+/**
+ * Records why Twilio refused a request so the cause shows in the server log (for example 21608:
+ * unverified number on a trial account). Logs Twilio's status, error code and reason with links
+ * removed; never the OTP, credentials or the full phone number.
+ */
+function logTwilioFailure(
+  action: 'send' | 'check',
+  phone: string,
+  details: { status?: number; code?: number; reason?: string }
+) {
+  logger.warn(
+    {
+      twilioAction: action,
+      phone: maskPhone(phone),
+      httpStatus: details.status,
+      twilioCode: details.code,
+      twilioReason: details.reason?.replace(/https?:\/\/\S+/g, '[link]').slice(0, 300),
+    },
+    'Twilio Verify request failed'
+  )
+}
+
+const errorReason = (error: unknown) =>
+  error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error'
 
 /** Sends the code: Twilio Verify makes and texts its own code; test mode gets ours. */
 export async function sendSms(phone: string, code: string) {
@@ -83,11 +116,16 @@ export async function sendSms(phone: string, code: string) {
   let result
   try {
     result = await twilioRequest('Verifications', { To: phone, Channel: 'sms' })
-  } catch {
-    // Never log provider responses or credentials.
+  } catch (error) {
+    logTwilioFailure('send', phone, { reason: errorReason(error) })
     throw deliveryFailed()
   }
   if (result.status === 201 || result.status === 200) return
+  logTwilioFailure('send', phone, {
+    status: result.status,
+    code: result.body.code,
+    reason: result.body.message,
+  })
   // 60200: invalid number; 60203 / HTTP 429: Twilio's own send limit for this number.
   if (result.body.code === 60200)
     throw new ApiError(422, 'INVALID_PHONE', 'Enter a valid mobile number', {
@@ -103,11 +141,17 @@ export async function checkTwilioCode(phone: string, code: string) {
   let result
   try {
     result = await twilioRequest('VerificationCheck', { To: phone, Code: code })
-  } catch {
+  } catch (error) {
+    logTwilioFailure('check', phone, { reason: errorReason(error) })
     throw deliveryFailed()
   }
   if (result.status === 200) return result.body.status === 'approved'
   // 404 / 60202 / 60023: no pending verification (expired, used, or too many attempts).
   if (result.status === 404 || result.status === 429 || result.body.code === 60202) return false
+  logTwilioFailure('check', phone, {
+    status: result.status,
+    code: result.body.code,
+    reason: result.body.message,
+  })
   throw deliveryFailed()
 }
