@@ -5,14 +5,15 @@ import db from '@adonisjs/lucid/services/db'
 import hash from '@adonisjs/core/services/hash'
 import limiter from '@adonisjs/limiter/services/main'
 import { setTestSmsSender } from '../../app/services/customer_sms_service.js'
+import { swapRentalMailer, type OutgoingEmail } from '../../app/services/rental_provider_mailer.js'
 import { loginAdmin } from '../helpers/admin_auth.js'
 
 const base = '/api/v2'
 let code = ''
 const phone = '+96590987788'
 
-async function verify(client: ApiClient) {
-  const sent = await client.post(`${base}/customer/auth/otp`).json({ phone_e164: phone })
+async function verify(client: ApiClient, phoneE164 = phone) {
+  const sent = await client.post(`${base}/customer/auth/otp`).json({ phone_e164: phoneE164 })
   sent.assertStatus(202)
   const verified = await client
     .post(`${base}/customer/auth/otp/${sent.body().data.id}/verify`)
@@ -40,8 +41,8 @@ async function legal(client: ApiClient) {
   return acceptances
 }
 
-async function register(client: ApiClient) {
-  const { outcome } = await verify(client)
+async function register(client: ApiClient, phoneE164 = phone) {
+  const { outcome } = await verify(client, phoneE164)
   const result = await client.post(`${base}/customers`).json({
     verification_token: outcome.verification_token,
     first_name: 'Mariam',
@@ -227,6 +228,53 @@ test.group('Customer accounts and support', (group) => {
     assert.equal(result.body().data.customer.first_name, 'A')
     const stored = await db.from('customer_legal_acceptances')
     assert.lengthOf(stored, 0)
+  })
+
+  test('registering with an email sends a welcome email; a mail failure never blocks sign-up', async ({
+    client,
+    assert,
+  }) => {
+    const sent: OutgoingEmail[] = []
+    let fail = false
+    const restore = swapRentalMailer({
+      configured: () => true,
+      send: async (email) => {
+        if (fail) throw new Error('mail server down')
+        sent.push(email)
+        return { id: 'welcome-1' }
+      },
+    })
+    try {
+      const first = await verify(client)
+      const created = await client.post(`${base}/customers`).json({
+        verification_token: first.outcome.verification_token,
+        first_name: 'Noura',
+        last_name: 'Al-Sabah',
+        email: 'Noura@Example.com',
+      })
+      created.assertStatus(201)
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.lengthOf(sent, 1)
+      assert.equal(sent[0].to, 'noura@example.com')
+      assert.equal(sent[0].subject, 'Welcome to The Kuwaiti Experience')
+      assert.include(sent[0].text, 'Hello Noura,')
+
+      // No email given: nothing is sent.
+      await register(client, '+96550001111')
+      assert.lengthOf(sent, 1)
+
+      fail = true
+      const third = await verify(client, '+96550002222')
+      const stillCreated = await client.post(`${base}/customers`).json({
+        verification_token: third.outcome.verification_token,
+        first_name: 'Fahad',
+        last_name: 'K',
+        email: 'fahad@example.com',
+      })
+      stillCreated.assertStatus(201)
+    } finally {
+      restore()
+    }
   })
 
   test('an email already used by another customer cannot register again', async ({

@@ -10,6 +10,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { customer, iso } from '../serializers/customer.js'
 import { ApiError } from './api_error.js'
+import { sendCustomerWelcomeEmail } from './rental_provider_mailer.js'
 import {
   TWILIO_CODE,
   assertSmsConfigured,
@@ -247,7 +248,7 @@ async function assertEmailFree(
 }
 
 export async function exchangeVerification(token: string, registration?: Registration) {
-  return db.transaction(async (trx) => {
+  const session = await db.transaction(async (trx) => {
     const challenge = await trx
       .from('customer_otp_challenges')
       .where('verification_token_hash', digest(token))
@@ -288,6 +289,10 @@ export async function exchangeVerification(token: string, registration?: Registr
       .update({ consumed_at: new Date(), verification_token_hash: null })
     return issueSession(trx, Number(row!.id), new Date(challenge.verified_at))
   })
+  // Sent after the account is saved, in the background so a slow mail server never delays sign-up.
+  if (registration?.email)
+    void sendCustomerWelcomeEmail(registration.email.toLowerCase(), registration.first_name)
+  return session
 }
 
 export async function authenticateCustomer(token: string) {

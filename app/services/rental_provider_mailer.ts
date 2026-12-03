@@ -31,8 +31,8 @@ class MailjetMailer implements RentalMailer {
   configured() {
     return Boolean(
       env.get('MAILJET_API_KEY') &&
-        env.get('MAILJET_SECRET_KEY')?.release() &&
-        env.get('RENTAL_EMAIL_FROM')
+      env.get('MAILJET_SECRET_KEY')?.release() &&
+      env.get('RENTAL_EMAIL_FROM')
     )
   }
 
@@ -75,7 +75,9 @@ class MailjetMailer implements RentalMailer {
     const message = body.Messages?.[0]
     if (!response.ok || message?.Status !== 'success') {
       const reason =
-        message?.Errors?.map((error) => error.ErrorMessage).filter(Boolean).join('; ') ||
+        message?.Errors?.map((error) => error.ErrorMessage)
+          .filter(Boolean)
+          .join('; ') ||
         body.ErrorMessage ||
         'unknown error'
       throw new Error(`Mailjet responded ${response.status}: ${reason}`)
@@ -260,8 +262,7 @@ export async function sendProviderPortalEmail(
   kind: 'invite' | 'reset',
   { recipient, url, name }: { recipient: string; url: string; name?: string }
 ) {
-  if (!mailer.configured())
-    throw new Error(NOT_CONFIGURED)
+  if (!mailer.configured()) throw new Error(NOT_CONFIGURED)
   const greeting = name ? `Hello ${name},` : 'Hello,'
   const invite = kind === 'invite'
   const subject = invite
@@ -283,4 +284,28 @@ export async function sendProviderPortalEmail(
       `<p><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 18px;background:#0f2a44;color:#fff;border-radius:6px;text-decoration:none">${action}</a></p>` +
       `<p style="color:#667">${escapeHtml(expiry)}</p>`,
   })
+}
+
+/**
+ * Welcome email for a new customer who gave an email address at sign-up. Never throws:
+ * registration must succeed whether or not the email goes out.
+ */
+export async function sendCustomerWelcomeEmail(recipient: string, firstName: string) {
+  if (!mailer.configured()) return
+  const greeting = `Hello ${firstName},`
+  const intro =
+    'Welcome to The Kuwaiti Experience! Your account is ready. Explore places, events and videos across Kuwait, and book rental cars right from the app.'
+  const outro = 'If you did not create this account, you can ignore this email.'
+  try {
+    await mailer.send({
+      to: recipient,
+      subject: 'Welcome to The Kuwaiti Experience',
+      text: `${greeting}\n\n${intro}\n\n${outro}\n\nThe Kuwaiti Experience`,
+      html:
+        `<p>${escapeHtml(greeting)}</p><p>${escapeHtml(intro)}</p>` +
+        `<p style="color:#667">${escapeHtml(outro)}</p><p>The Kuwaiti Experience</p>`,
+    })
+  } catch (error) {
+    logger.warn({ err: error }, 'Customer welcome email failed')
+  }
 }

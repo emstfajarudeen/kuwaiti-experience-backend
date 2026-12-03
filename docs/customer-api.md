@@ -25,6 +25,8 @@ Edit Profile is also implemented: see [customer-profile-api.md](customer-profile
 }
 ```
 
+`email` is optional. When it is given, the customer gets a welcome email through Mailjet after the account is created. It is sent in the background, so a mail problem never fails or slows down registration.
+
 Account creation returns HTTP 201; sign-in/refresh return HTTP 200. All three return the same schema:
 
 ```json
