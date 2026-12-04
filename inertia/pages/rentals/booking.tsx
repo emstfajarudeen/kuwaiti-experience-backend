@@ -68,7 +68,8 @@ type Props = SharedProps & {
   } | null
   providerEmails: {
     id: number
-    kind: 'confirmed' | 'cancelled'
+    audience: 'provider' | 'customer'
+    kind: 'confirmed' | 'cancelled' | 'refunded'
     recipient: string | null
     status: 'sent' | 'failed' | 'skipped'
     error: string | null
@@ -446,22 +447,24 @@ export default function RentalBooking({
 
       {!portal && (
         <Panel
-          title="Provider emails"
+          title="Booking emails"
           actions={
             canUpdate && booking.confirmed_at ? (
               <ActionForm action={`${base}/provider-email`} csrfToken={csrfToken}>
                 <Button htmlType="submit">
                   {booking.status === 'cancelled'
-                    ? 'Send cancellation email'
-                    : 'Send booking email'}
+                    ? 'Send cancellation emails'
+                    : 'Send booking emails'}
                 </Button>
               </ActionForm>
             ) : null
           }
         >
           <p className="tw:mb-3 tw:text-[13px] tw:text-brand-muted">
-            Sent to {booking.provider_email ?? 'the provider (no email address saved)'} when the
-            booking is confirmed and when a confirmed booking is cancelled.
+            The provider ({booking.provider_email ?? 'no email address saved'}) and the customer (
+            {booking.customer.email ?? 'no email address saved'}) are emailed when the booking is
+            confirmed and when a confirmed booking is cancelled. The customer is also emailed when
+            the booking fee is refunded. The button sends both again.
           </p>
           {providerEmails.length === 0 ? (
             <p className="tw:text-brand-muted">No emails sent yet.</p>
@@ -471,6 +474,7 @@ export default function RentalBooking({
                 <thead>
                   <tr className="tw:text-left">
                     <th>Email</th>
+                    <th>To</th>
                     <th>Recipient</th>
                     <th>Result</th>
                     <th>Time</th>
@@ -480,8 +484,13 @@ export default function RentalBooking({
                   {providerEmails.map((email) => (
                     <tr key={email.id}>
                       <td>
-                        {email.kind === 'confirmed' ? 'Booking confirmed' : 'Booking cancelled'}
+                        {email.kind === 'confirmed'
+                          ? 'Booking confirmed'
+                          : email.kind === 'refunded'
+                            ? 'Booking fee refunded'
+                            : 'Booking cancelled'}
                       </td>
+                      <td>{email.audience === 'customer' ? 'Customer' : 'Provider'}</td>
                       <td>{email.recipient ?? '—'}</td>
                       <td>
                         <span

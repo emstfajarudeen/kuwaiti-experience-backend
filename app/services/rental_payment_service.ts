@@ -17,9 +17,9 @@ import {
   bookingResponse,
 } from './rental_booking_service.js'
 import { kwd, toFils } from './rental_money.js'
-import { createCustomerNotification } from './customer_notification_service.js'
 import type { PublicLocale } from './public_localization.js'
 import { sendProviderEmail } from './rental_provider_mailer.js'
+import { notifyCustomer } from './rental_customer_notifier.js'
 
 type Row = Record<string, any>
 
@@ -237,22 +237,7 @@ export async function syncPayment(key: string, keyType: 'InvoiceId' | 'PaymentId
 }
 
 async function notifyConfirmed(booking: Row) {
-  try {
-    await createCustomerNotification(Number(booking.customer_id), {
-      type: 'rental_booking_confirmed',
-      title: 'Rental booking confirmed',
-      body: `Your car rental ${booking.reference} is confirmed. Bring your driving licence and ID at pickup.`,
-      title_ar: 'تم تأكيد حجز السيارة',
-      body_ar: `تم تأكيد حجز السيارة ${booking.reference}. يرجى إحضار رخصة القيادة والهوية عند الاستلام.`,
-      action_data: {
-        type: 'rental_booking',
-        booking_id: Number(booking.id),
-        reference: booking.reference,
-      },
-    })
-  } catch (error) {
-    logger.error({ err: error, bookingId: booking.id }, 'Rental confirmation notification failed')
-  }
+  await notifyCustomer(Number(booking.id), 'confirmed')
   await sendProviderEmail(Number(booking.id), 'confirmed')
 }
 
@@ -363,5 +348,7 @@ export async function refundBooking(bookingId: number, actorId: number, comment:
       created_at: now,
     })
   })
+  // The customer hears about every refund; the provider only when a confirmed booking ends.
+  await notifyCustomer(bookingId, 'refunded', actorId)
   if (wasConfirmed) await sendProviderEmail(bookingId, 'cancelled', actorId)
 }

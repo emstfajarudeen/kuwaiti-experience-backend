@@ -7,6 +7,7 @@ import {
   type DaySchedule,
 } from './rental_branch_service.js'
 import { sendProviderEmail } from './rental_provider_mailer.js'
+import { notifyCustomer } from './rental_customer_notifier.js'
 import { deleteDocumentFiles } from './rental_document_service.js'
 import { ApiError } from './api_error.js'
 import {
@@ -951,5 +952,8 @@ export async function cancelBookingByStaff(id: number, reason: string | null, ac
     })
     await audit(trx, actorId, 'rental_booking', id, 'cancel')
   })
-  if (wasConfirmed) await sendProviderEmail(id, 'cancelled', actorId)
+  if (wasConfirmed) {
+    await sendProviderEmail(id, 'cancelled', actorId)
+    await notifyCustomer(id, 'cancelled', actorId)
+  }
 }

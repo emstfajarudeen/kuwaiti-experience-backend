@@ -13,6 +13,11 @@ import {
 import { quoteFor, toFils, kwd, rentalDays } from '../../app/services/rental_money.js'
 import { loginAdmin } from '../helpers/admin_auth.js'
 import { refundBooking } from '../../app/services/rental_payment_service.js'
+import { cancelBookingByStaff } from '../../app/services/rental_admin_service.js'
+import {
+  currentCustomerEvent,
+  sendCustomerBookingEmail,
+} from '../../app/services/rental_customer_notifier.js'
 import {
   sendProviderEmail,
   swapRentalMailer,
@@ -529,7 +534,7 @@ test.group('Rental catalog and bookings', (group) => {
     assert.equal(otherPlace.body().error.code, 'INVALID_LOCATION')
   })
 
-  test('the provider is emailed when a booking is confirmed and when it is cancelled', async ({
+  test('the provider and the customer are emailed when a booking is confirmed and cancelled', async ({
     client,
     assert,
   }) => {
@@ -539,30 +544,54 @@ test.group('Rental catalog and bookings', (group) => {
       .where('id', ids.providerId)
       .update({ email: 'bookings@gulfrent.test' })
     const user = await customer()
+    await db.from('customers').where('id', user.id).update({ email: 'mariam@customer.test' })
     const id = await confirmedBooking(client, user, ids, 'mail-key-0001')
     const booking = await db.from('rental_bookings').where('id', id).firstOrFail()
     assert.equal(booking.status, 'confirmed')
-    assert.lengthOf(mailer.sent, 1)
-    assert.equal(mailer.sent[0].to, 'bookings@gulfrent.test')
-    assert.include(mailer.sent[0].subject, booking.reference)
-    assert.include(mailer.sent[0].text, user.phone)
-    assert.include(mailer.sent[0].text, 'Toyota Camry')
+    const to = (address: string) => mailer.sent.filter((email) => email.to === address)
+    assert.lengthOf(mailer.sent, 2)
+    const providerConfirmed = to('bookings@gulfrent.test')[0]
+    assert.include(providerConfirmed.subject, booking.reference)
+    assert.include(providerConfirmed.text, user.phone)
+    assert.include(providerConfirmed.text, 'Toyota Camry')
+    const customerConfirmed = to('mariam@customer.test')[0]
+    assert.equal(customerConfirmed.subject, `Your car rental ${booking.reference} is confirmed`)
+    assert.include(customerConfirmed.text, 'Hello Mariam,')
+    assert.include(customerConfirmed.text, 'Pay at pickup: KWD')
+    assert.notInclude(customerConfirmed.text, user.phone)
 
     const cancelled = await client
       .post(`/api/v2/customer/me/rental-bookings/${id}/cancel`)
       .header('Authorization', user.token)
       .json({ reason: 'Plans changed' })
     cancelled.assertStatus(200)
-    assert.lengthOf(mailer.sent, 2)
-    assert.include(mailer.sent[1].subject, 'cancelled')
-    assert.include(mailer.sent[1].text, 'Plans changed')
+    assert.lengthOf(mailer.sent, 4)
+    assert.include(to('bookings@gulfrent.test')[1].subject, 'cancelled')
+    assert.include(to('bookings@gulfrent.test')[1].text, 'Plans changed')
+    assert.equal(
+      to('mariam@customer.test')[1].subject,
+      `Your car rental ${booking.reference} was cancelled`
+    )
+    assert.include(to('mariam@customer.test')[1].text, 'You cancelled this car rental.')
+
+    const pushes = await db
+      .from('customer_notifications')
+      .where('customer_id', user.id)
+      .orderBy('id')
+      .select('type')
+    assert.deepEqual(
+      pushes.map((row) => row.type),
+      ['rental_booking_confirmed', 'rental_booking_cancelled']
+    )
 
     const log = await db.from('rental_provider_emails').where('booking_id', id).orderBy('id')
     assert.deepEqual(
-      log.map((row) => [row.kind, row.status]),
+      log.map((row) => [row.audience, row.kind, row.status]),
       [
-        ['confirmed', 'sent'],
-        ['cancelled', 'sent'],
+        ['customer', 'confirmed', 'sent'],
+        ['provider', 'confirmed', 'sent'],
+        ['provider', 'cancelled', 'sent'],
+        ['customer', 'cancelled', 'sent'],
       ]
     )
 
@@ -577,7 +606,78 @@ test.group('Rental catalog and bookings', (group) => {
     assert.isNull(await providerEmailRecipient(booking))
     const skipped = await sendProviderEmail(id, 'cancelled')
     assert.equal(skipped.status, 'skipped')
-    assert.lengthOf(mailer.sent, 2)
+
+    // A customer without an email is logged as not sent; nothing goes out.
+    await db.from('customers').where('id', user.id).update({ email: null })
+    const noEmail = await sendCustomerBookingEmail(id, 'cancelled')
+    assert.equal(noEmail.status, 'skipped')
+    assert.equal(noEmail.error, 'The customer has no email address.')
+    assert.lengthOf(mailer.sent, 4)
+  })
+
+  test('staff cancelling or refunding tells the customer by push and email', async ({
+    client,
+    assert,
+  }) => {
+    const ids = await catalog({ quantity: 2 })
+    await db
+      .from('rental_providers')
+      .where('id', ids.providerId)
+      .update({ email: 'bookings@gulfrent.test' })
+    const user = await customer()
+    await db.from('customers').where('id', user.id).update({ email: 'mariam@customer.test' })
+    const customerMail = () => mailer.sent.filter((email) => email.to === 'mariam@customer.test')
+    const [staffId] = await db.table('users').insert({
+      full_name: 'Bookings Desk',
+      email: 'desk@staff.test',
+      password: 'not-used',
+      role: 'admin',
+      active: true,
+      created_at: new Date(),
+    })
+
+    const cancelledId = await confirmedBooking(client, user, ids, 'staff-cancel-1')
+    await cancelBookingByStaff(cancelledId, 'Car needs repair', Number(staffId))
+    const cancelMail = customerMail().at(-1)!
+    assert.include(cancelMail.subject, 'was cancelled')
+    assert.include(cancelMail.text, 'cancelled by The Kuwaiti Experience')
+    assert.include(cancelMail.text, 'Reason: Car needs repair')
+
+    const refundedId = await confirmedBooking(client, user, ids, 'staff-refund-1')
+    await refundBooking(refundedId, Number(staffId), '')
+    const refundMail = customerMail().at(-1)!
+    const refunded = await db.from('rental_bookings').where('id', refundedId).firstOrFail()
+    assert.equal(refundMail.subject, `Refund for your car rental ${refunded.reference}`)
+    assert.match(
+      refundMail.text,
+      /We refunded your booking fee of KWD \d+\.\d{3}\. This booking is cancelled\./
+    )
+    // The provider still gets the cancellation for the refunded confirmed booking.
+    assert.include(mailer.sent.at(-1)!.subject, 'cancelled')
+    assert.equal(mailer.sent.at(-1)!.to, 'bookings@gulfrent.test')
+
+    const types = await db
+      .from('customer_notifications')
+      .where('customer_id', user.id)
+      .orderBy('id')
+      .select('type')
+    assert.deepEqual(
+      types.map((row) => row.type),
+      [
+        'rental_booking_confirmed',
+        'rental_booking_cancelled',
+        'rental_booking_confirmed',
+        'rental_booking_refunded',
+      ]
+    )
+    // "Send again" picks the email that matches the booking now.
+    assert.equal(await currentCustomerEvent(refunded), 'refunded')
+    assert.equal(
+      await currentCustomerEvent(
+        await db.from('rental_bookings').where('id', cancelledId).firstOrFail()
+      ),
+      'cancelled'
+    )
   })
 
   test('customers review finished rentals and ratings appear on vehicles', async ({

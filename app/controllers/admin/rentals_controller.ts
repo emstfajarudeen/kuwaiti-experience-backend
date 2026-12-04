@@ -10,6 +10,10 @@ import * as portalLogins from '../../services/rental_provider_portal_service.js'
 import * as documents from '../../services/rental_document_service.js'
 import * as drivers from '../../services/rental_driver_service.js'
 import { providerEmailRecipient, sendProviderEmail } from '../../services/rental_provider_mailer.js'
+import {
+  currentCustomerEvent,
+  sendCustomerBookingEmail,
+} from '../../services/rental_customer_notifier.js'
 import * as serviceAreas from '../../services/rental_service_area_service.js'
 import { refundBooking } from '../../services/rental_payment_service.js'
 import { parseSnapshot } from '../../serializers/rental.js'
@@ -277,6 +281,7 @@ export default class AdminRentalsController {
         : null,
       providerEmails: (staff ? found.providerEmails : []).map((email) => ({
         id: Number(email.id),
+        audience: email.audience ?? 'provider',
         kind: email.kind,
         recipient: email.recipient,
         status: email.status,
@@ -357,9 +362,20 @@ export default class AdminRentalsController {
       return ctx.response.redirect(`/admin/rentals/bookings/${id}`)
     }
     const kind = found.row.status === 'cancelled' ? 'cancelled' : 'confirmed'
-    const result = await sendProviderEmail(id, kind, ctx.admin.id)
-    if (result.status === 'sent') ctx.session.flash('success', 'Email sent to the provider.')
-    else ctx.session.flash('error', result.error ?? 'The provider email could not be sent.')
+    const provider = await sendProviderEmail(id, kind, ctx.admin.id)
+    const customer = await sendCustomerBookingEmail(
+      id,
+      await currentCustomerEvent(found.row),
+      ctx.admin.id
+    )
+    const outcome = (who: string, result: { status: string; error?: string }) =>
+      result.status === 'sent'
+        ? `Sent to the ${who}.`
+        : `Not sent to the ${who}: ${result.error ?? 'unknown error'}`
+    ctx.session.flash(
+      provider.status === 'sent' || customer.status === 'sent' ? 'success' : 'error',
+      `${outcome('provider', provider)} ${outcome('customer', customer)}`
+    )
     return ctx.response.redirect(`/admin/rentals/bookings/${id}`)
   }
 

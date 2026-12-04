@@ -101,6 +101,11 @@ export function swapRentalMailer(replacement: RentalMailer) {
   }
 }
 
+/** Whether Mailjet is set up (keys and sender). */
+export function emailConfigured() {
+  return mailer.configured()
+}
+
 /** Sends one email through the configured mailer; throws when email is not configured. */
 export async function sendEmail(email: OutgoingEmail) {
   if (!mailer.configured()) throw new Error(NOT_CONFIGURED)
@@ -320,3 +325,5 @@ export async function sendCustomerWelcomeEmail(recipient: string, firstName: str
     logger.warn({ err: error }, 'Customer welcome email failed')
   }
 }
+
+export { NOT_CONFIGURED as EMAIL_NOT_CONFIGURED, escapeHtml, kuwaitTime }

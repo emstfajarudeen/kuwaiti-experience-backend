@@ -132,7 +132,7 @@ If the server sets `RENTAL_PAYMENT_RETURN_URL` (for example an app deep link), t
 | `expired` | Hold ran out unpaid | Not paid |
 | `refund_required` | The fee was paid but the booking could not be confirmed (car taken after the hold expired, or already cancelled). Staff refund it from the CMS | Refund in progress |
 
-The booking fee is **not refunded automatically** when a customer cancels. Staff can refund it from the CMS booking page. A confirmed booking creates an inbox/push notification of type `rental_booking_confirmed` with `action_data: { type, booking_id, reference }`.
+The booking fee is **not refunded automatically** when a customer cancels. Staff can refund it from the CMS booking page. A confirmed booking creates an inbox/push notification of type `rental_booking_confirmed` with `action_data: { type, booking_id, reference }`. Cancelling a confirmed booking (customer or staff) creates `rental_booking_cancelled`, and a refund creates `rental_booking_refunded`, with the same `action_data`.
 
 Common errors: `409 VEHICLE_UNAVAILABLE`, `409 TOO_MANY_PENDING_BOOKINGS` (max 3 unpaid holds), `409 BOOKING_NOT_PAYABLE`, `409 ALREADY_PAID`, `409 IDEMPOTENCY_CONFLICT`, `422 VALIDATION_ERROR` (see `fields`), `409 CANCELLATION_WINDOW_CLOSED`, `409 REVIEW_NOT_ALLOWED`, `422 INVALID_RENTAL_PERIOD`, `422 INVALID_LOCATION`, `422 BRANCH_CLOSED` (pickup or return time outside the branch's working hours or on a closed date), `422 DRIVER_NOT_AVAILABLE` (vehicle is self-drive only), `422 DRIVER_REQUIRED` (vehicle is only rented with a driver; send `with_driver: true`), `503 PAYMENTS_NOT_CONFIGURED`, `502 PAYMENT_GATEWAY_ERROR`.
 
@@ -152,9 +152,11 @@ Common errors: `409 VEHICLE_UNAVAILABLE`, `409 TOO_MANY_PENDING_BOOKINGS` (max 3
 - Public lists show `author_name` as first name and last initial, newest first.
 - Staff can hide or delete reviews in the CMS (**Rentals → Rental reviews**). A hidden review stays visible to its author with `status: "hidden"`, but is removed from public lists and averages.
 
-## 6. Provider emails
+## 6. Booking emails
 
 When a booking is confirmed, the provider gets an email with the reference, customer name and phone, vehicle, pickup and return times and locations, driver option, the amount to collect at pickup, the mileage limit and extra-km rate, the rental terms and the customer's notes. Cancelling a confirmed booking (by the customer, by staff, or through a refund) sends a cancellation email. Emails go to the provider's email address in the CMS through Mailjet. Each attempt is logged on the CMS booking page with its result, and staff can send it again from there. Delivery problems never block the booking.
+
+The customer is also emailed, at the email address on their profile, when the booking is confirmed (reference, car, rental company and phone, pickup and return, amount to pay at pickup), when a confirmed booking is cancelled (by them or by staff, with the staff reason), and when staff refund the booking fee (amount refunded). Customers without an email address get only the app notification; the log shows the email as not sent. The CMS "send again" button sends both the provider email and the customer email that matches the booking's current state. The log's `audience` column (`provider` or `customer`) comes from migration `1760000000040_booking_email_audience`.
 
 ## 7. Server setup
 

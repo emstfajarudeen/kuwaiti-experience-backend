@@ -11,6 +11,8 @@ Switch on `type`. Use `action_data` for the ids.
 | `type` | When it is sent | `action_data` | Open this screen | API to load the screen |
 | --- | --- | --- | --- | --- |
 | `rental_booking_confirmed` | The booking fee is paid and the rental is confirmed | `{ "type": "rental_booking", "booking_id": 45, "reference": "RN-7K2M9QXA" }` | Rental booking detail | `GET /customer/me/rental-bookings/{booking_id}` |
+| `rental_booking_cancelled` | A confirmed booking is cancelled, by the customer in the app or by staff | `{ "type": "rental_booking", "booking_id": 45, "reference": "RN-7K2M9QXA" }` | Rental booking detail | `GET /customer/me/rental-bookings/{booking_id}` |
+| `rental_booking_refunded` | Staff refund the booking fee (the booking is then cancelled) | `{ "type": "rental_booking", "booking_id": 45, "reference": "RN-7K2M9QXA" }` | Rental booking detail | `GET /customer/me/rental-bookings/{booking_id}` |
 | `rental_driver_assigned` | The provider assigns a driver to a with-driver booking | `{ "type": "rental_booking", "booking_id": 45, "reference": "RN-7K2M9QXA" }` | Rental booking detail (the driver is in `data.driver`) | `GET /customer/me/rental-bookings/{booking_id}` |
 | `contact_request_update` | Staff set a Contact Us request to *in progress* or *resolved* | `{ "screen": "contact_request", "contact_request_id": 18, "status": "resolved" }` | Notification list (see note) | none |
 | `general` | Sent by admins from the CMS (announcements, offers) | `null` | Notification list | none |
@@ -106,6 +108,8 @@ onNotificationTap(type, actionData, notificationId):
   markRead(notificationId)            // fire and forget
   switch type:
     "rental_booking_confirmed",
+    "rental_booking_cancelled",
+    "rental_booking_refunded",
     "rental_driver_assigned":
         open RentalBookingDetail(actionData.booking_id)
     "contact_request_update",

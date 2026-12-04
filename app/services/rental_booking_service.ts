@@ -4,6 +4,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ApiError } from './api_error.js'
 import { imageLinks, pagination, positiveId } from './explore_read_service.js'
 import { sendProviderEmail } from './rental_provider_mailer.js'
+import { notifyCustomer } from './rental_customer_notifier.js'
 import { canReview, reviewForBooking } from './rental_review_service.js'
 import {
   assertDriverChoice,
@@ -461,6 +462,9 @@ export async function cancelBooking(
     const updated = await trx.from('rental_bookings').where('id', row.id).firstOrFail()
     return bookingResponse(await serializeBooking(trx, updated, locale, settings))
   })
-  if (wasConfirmed) await sendProviderEmail(response.data.id, 'cancelled')
+  if (wasConfirmed) {
+    await sendProviderEmail(response.data.id, 'cancelled')
+    await notifyCustomer(response.data.id, 'cancelled')
+  }
   return response
 }
