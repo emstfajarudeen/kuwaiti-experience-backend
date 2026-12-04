@@ -16,6 +16,7 @@ import { refundBooking } from '../../app/services/rental_payment_service.js'
 import {
   sendProviderEmail,
   swapRentalMailer,
+  providerEmailRecipient,
   type OutgoingEmail,
   type RentalMailer,
 } from '../../app/services/rental_provider_mailer.js'
@@ -565,7 +566,15 @@ test.group('Rental catalog and bookings', (group) => {
       ]
     )
 
+    // The booking page shows the same recipient the email goes to: the provider's current email.
+    await db
+      .from('rental_providers')
+      .where('id', ids.providerId)
+      .update({ email: 'new-desk@gulfrent.test' })
+    assert.equal(await providerEmailRecipient(booking), 'new-desk@gulfrent.test')
+
     await db.from('rental_providers').where('id', ids.providerId).update({ email: null })
+    assert.isNull(await providerEmailRecipient(booking))
     const skipped = await sendProviderEmail(id, 'cancelled')
     assert.equal(skipped.status, 'skipped')
     assert.lengthOf(mailer.sent, 2)

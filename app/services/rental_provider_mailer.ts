@@ -206,6 +206,19 @@ function compose(kind: ProviderEmailKind, booking: Row, customer: Row | undefine
 }
 
 /**
+ * Where a booking's provider emails go: the provider's current email, else the email saved on
+ * the booking when it was made. Null when neither exists.
+ */
+export async function providerEmailRecipient(booking: Row): Promise<string | null> {
+  const provider = await db
+    .from('rental_providers')
+    .where('id', booking.provider_id)
+    .select('email')
+    .first()
+  return provider?.email || parseSnapshot(booking.snapshot).provider.email || null
+}
+
+/**
  * Emails the rental provider about a booking and records the attempt. Never throws: delivery
  * problems are logged and shown on the CMS booking page, where staff can send it again.
  */
@@ -228,9 +241,7 @@ export async function sendProviderEmail(
   try {
     const booking = await db.from('rental_bookings').where('id', bookingId).first()
     if (!booking) return { status: 'skipped' as const, error: 'Booking not found' }
-    const provider = await db.from('rental_providers').where('id', booking.provider_id).first()
-    const recipient: string | null =
-      provider?.email ?? parseSnapshot(booking.snapshot).provider.email ?? null
+    const recipient = await providerEmailRecipient(booking)
     if (!recipient) return await record('skipped', { error: 'The provider has no email address.' })
     if (!mailer.configured())
       return await record('skipped', {

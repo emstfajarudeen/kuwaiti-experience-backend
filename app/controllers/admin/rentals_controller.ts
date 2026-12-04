@@ -9,7 +9,7 @@ import * as reviews from '../../services/rental_review_service.js'
 import * as portalLogins from '../../services/rental_provider_portal_service.js'
 import * as documents from '../../services/rental_document_service.js'
 import * as drivers from '../../services/rental_driver_service.js'
-import { sendProviderEmail } from '../../services/rental_provider_mailer.js'
+import { providerEmailRecipient, sendProviderEmail } from '../../services/rental_provider_mailer.js'
 import * as serviceAreas from '../../services/rental_service_area_service.js'
 import { refundBooking } from '../../services/rental_payment_service.js'
 import { parseSnapshot } from '../../serializers/rental.js'
@@ -257,7 +257,7 @@ export default class AdminRentalsController {
             }
           : null,
         provider_phone: snapshot.provider.phone_e164,
-        provider_email: snapshot.provider.email,
+        provider_email: await providerEmailRecipient(found.row),
         driver_id: found.row.driver_id === null ? null : Number(found.row.driver_id),
       },
       driverChoices: (found.row.with_driver ? choices : []).map(
