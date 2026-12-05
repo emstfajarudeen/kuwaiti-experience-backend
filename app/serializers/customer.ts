@@ -8,12 +8,13 @@ export function iso(value: unknown): string | null {
 export function customer(row: Row) {
   return {
     id: Number(row.id),
-    phone_e164: String(row.phone_e164),
+    phone_e164: (row.phone_e164 as string | null) ?? null,
     first_name: String(row.first_name),
     last_name: String(row.last_name),
-    email: row.email ?? null,
+    email: (row.email as string | null) ?? null,
     profile_photo_id: row.profile_photo_id ?? null,
     phone_verified_at: iso(row.phone_verified_at),
+    email_verified_at: iso(row.email_verified_at),
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),
   }

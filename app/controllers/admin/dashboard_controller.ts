@@ -117,7 +117,13 @@ export default class AdminDashboardController {
         : null,
       showCustomers ? db.from('customers').count('* as count').first() : null,
       showCustomers
-        ? db.from('customers').whereNotNull('phone_verified_at').count('* as count').first()
+        ? db
+            .from('customers')
+            .where((query) =>
+              query.whereNotNull('phone_verified_at').orWhereNotNull('email_verified_at')
+            )
+            .count('* as count')
+            .first()
         : null,
       showCategories
         ? db.from('categories').where('active', true).count('* as count').first()

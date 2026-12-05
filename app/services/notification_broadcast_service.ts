@@ -405,7 +405,7 @@ export async function notificationCustomerOptions(limit = 1000) {
     const name = [row.first_name, row.last_name].filter(Boolean).join(' ').trim()
     return {
       value: Number(row.id),
-      label: name ? `${name} · ${row.phone_e164}` : String(row.phone_e164),
+      label: [name, row.phone_e164].filter(Boolean).join(' · ') || `Customer ${row.id}`,
     }
   })
 }

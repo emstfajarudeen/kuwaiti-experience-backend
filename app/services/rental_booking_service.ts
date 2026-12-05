@@ -238,6 +238,13 @@ export async function createBooking(
       const window = requireWindow(input, settings)
       const customer = await trx.from('customers').where('id', customerId).forUpdate().first()
       if (!customer) throw new ApiError(401, 'UNAUTHENTICATED', 'Customer authentication required')
+      // The rental company and driver need a number to reach the customer.
+      if (!customer.phone_e164)
+        throw new ApiError(
+          422,
+          'PHONE_REQUIRED',
+          'Add your mobile number in your profile before booking a car'
+        )
       await expireStaleHolds(trx)
       const openHolds = await trx
         .from('rental_bookings')

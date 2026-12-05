@@ -29,6 +29,7 @@ export default class AdminCustomersController {
           // The id doubles as a cache-buster: a new upload from the app gets a new id.
           photo_url: photoId ? `/admin/customers/${user.id}/photo?v=${photoId}` : null,
           phone_verified_at: dateValue(user.phone_verified_at),
+          email_verified_at: dateValue(user.email_verified_at),
           created_at: dateValue(user.created_at),
         })),
         meta: result.meta,

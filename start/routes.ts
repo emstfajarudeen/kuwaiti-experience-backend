@@ -551,6 +551,15 @@ router
         router
           .post('/customer/me/phone/otp/:id/verify', [CustomerProfileController, 'verifyPhone'])
           .use(customerAuthThrottle)
+        router
+          .post('/customer/me/email/otp', [CustomerProfileController, 'requestEmail'])
+          .use(customerAuthThrottle)
+        router
+          .post('/customer/me/email/otp/:id/resend', [CustomerProfileController, 'resendEmail'])
+          .use(customerAuthThrottle)
+        router
+          .post('/customer/me/email/otp/:id/verify', [CustomerProfileController, 'verifyEmail'])
+          .use(customerAuthThrottle)
         router.delete('/customer/me', [CustomerAuthController, 'destroy'])
         router.post('/customer/auth/logout', [CustomerAuthController, 'logout'])
       })

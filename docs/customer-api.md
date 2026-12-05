@@ -8,7 +8,19 @@ Postman: import the [collection](postman/kuwaitiexperience.postman_collection.js
 
 Edit Profile is also implemented: see [customer-profile-api.md](customer-profile-api.md) for profile save, private photo upload/removal and session-bound phone-change OTPs. All Customer responses now include nullable `profile_photo_id`.
 
-## Phone verification and login
+## Phone or email verification and login
+
+Customers sign in with a code sent by SMS **or** by email. Both use the same endpoints and limits; only the first request differs.
+
+- Send `{ "phone_e164": "+96590987788" }` **or** `{ "email": "noura@example.com" }` to `POST /customer/auth/otp`, never both (422). Email is matched without case.
+- SMS codes go through Twilio Verify. Email codes are made by the backend and sent through Mailjet (subject "Your Kuwaiti Experience verification code"); they need `CUSTOMER_OTP_SECRET` and Mailjet. The fixed development code `2580` works for both.
+- The OTP receipt and the verify response include `channel` (`phone` or `email`).
+- Only a **verified** phone or email signs in. If the phone/email is on an account where it is not verified, the verify step returns HTTP 409 `PHONE_LOGIN_NOT_ENABLED` or `EMAIL_LOGIN_NOT_ENABLED` with a message telling the customer to sign in the other way and verify it in their profile.
+- Registration (`POST /customers`):
+  - after an SMS code: the phone is verified; `email` is optional and saved unverified (as before);
+  - after an email code: the email is verified (the body's `email` is ignored); `phone_e164` is **required** and saved unverified. A phone already on another account returns 409 `PHONE_IN_USE`.
+- Phones and emails are each unique across accounts. The Customer object has `phone_verified_at` and `email_verified_at`; `phone_e164` can be `null` only for an email account whose unverified phone was taken by the person who verified it. Booking a car then returns 422 `PHONE_REQUIRED` until a phone is added.
+
 
 1. `POST /customer/auth/otp` with `{ "phone_e164": "+96590987788" }`. Success is HTTP 202: `{ "data": { "id": "<uuid>", "expires_at": "<UTC ISO date>", "resend_available_at": "<UTC ISO date>" } }`. No account information or OTP is returned. SMS delivery is disabled until configured.
 2. Display four numeric boxes and derive the resend timer from `resend_available_at`. `POST /customer/auth/otp/{id}/resend` after that time returns the same receipt shape. Codes expire after 5 minutes. Normal SMS mode has a 60-second resend cooldown and a limit of 5 sends per phone per hour. The temporary fixed-code mode has no resend cooldown and allows 10 OTP requests per phone per minute. Both modes limit each challenge to 5 guesses. Re-requesting a code does not bypass the phone budget. Authentication routes also limit each IP-plus-phone/challenge/token combination to 30 requests per minute, with a 5-minute block when exceeded. Different users sharing an IP have separate limits.

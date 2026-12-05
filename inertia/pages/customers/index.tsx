@@ -10,9 +10,10 @@ type AppUser = {
   id: number
   first_name: string
   last_name: string
-  phone_e164: string
+  phone_e164: string | null
   email: string | null
   phone_verified_at: string | null
+  email_verified_at: string | null
   active: boolean
   photo_url: string | null
   created_at: string | null
@@ -95,14 +96,27 @@ export default function CustomersIndex({
         </div>
       ),
     },
-    { title: 'Phone', dataIndex: 'phone_e164', key: 'phone' },
     {
-      title: 'Phone verification',
-      dataIndex: 'phone_verified_at',
+      title: 'Phone',
+      dataIndex: 'phone_e164',
+      key: 'phone',
+      render: (value: string | null) => value ?? '—',
+    },
+    {
+      title: 'Verified',
       key: 'verified',
-      render: (value: string | null) => (
-        <span className={`status ${value ? 'published' : 'archived'}`}>
-          {value ? 'Verified' : 'Unverified'}
+      render: (_, user) => (
+        <span className="tw:flex tw:flex-wrap tw:gap-1">
+          {user.phone_e164 && (
+            <span className={`status ${user.phone_verified_at ? 'published' : 'archived'}`}>
+              Phone {user.phone_verified_at ? 'verified' : 'unverified'}
+            </span>
+          )}
+          {user.email && (
+            <span className={`status ${user.email_verified_at ? 'published' : 'archived'}`}>
+              Email {user.email_verified_at ? 'verified' : 'unverified'}
+            </span>
+          )}
         </span>
       ),
     },

@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import { storageDisk } from '#services/storage_disk'
 import {
   customerProfileValidator,
+  emailValidator,
   phoneValidator,
   otpValidator,
 } from '../../validators/customer.js'
@@ -26,7 +27,20 @@ export default class CustomerProfileController {
   }
   async requestPhone({ request, customerIdentity, response }: HttpContext) {
     const input = await request.validateUsing(phoneValidator)
-    return response.accepted(await requestOtp(input.phone_e164, undefined, customerIdentity))
+    return response.accepted(
+      await requestOtp({ phone_e164: input.phone_e164 }, undefined, customerIdentity)
+    )
+  }
+  async requestEmail({ request, customerIdentity, response }: HttpContext) {
+    const input = await request.validateUsing(emailValidator)
+    return response.accepted(await requestOtp({ email: input.email }, undefined, customerIdentity))
+  }
+  async resendEmail({ params, customerIdentity, response }: HttpContext) {
+    return response.accepted(await requestOtp(undefined, params.id, customerIdentity))
+  }
+  async verifyEmail({ request, params, customerIdentity }: HttpContext) {
+    const input = await request.validateUsing(otpValidator)
+    return verifyOtp(params.id, input.code, customerIdentity)
   }
   async resendPhone({ params, customerIdentity, response }: HttpContext) {
     return response.accepted(await requestOtp(undefined, params.id, customerIdentity))

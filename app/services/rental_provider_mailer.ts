@@ -140,7 +140,12 @@ function compose(kind: ProviderEmailKind, booking: Row, customer: Row | undefine
     ['Reference', booking.reference],
     ['Vehicle', `${snapshot.vehicle.name_en} (${snapshot.vehicle.make} ${snapshot.vehicle.model})`],
     ['Customer', customerName],
-    ['Customer phone', customer?.phone_e164 ?? '—'],
+    [
+      'Customer phone',
+      customer?.phone_e164
+        ? `${customer.phone_e164}${customer.phone_verified_at ? '' : ' (not verified)'}`
+        : '—',
+    ],
     ...(snapshot.pickup_address
       ? ([
           [
@@ -256,7 +261,7 @@ export async function sendProviderEmail(
     const customer = await db
       .from('customers')
       .where('id', booking.customer_id)
-      .select('first_name', 'last_name', 'phone_e164')
+      .select('first_name', 'last_name', 'phone_e164', 'phone_verified_at')
       .first()
     const content = compose(kind, booking, customer)
     try {

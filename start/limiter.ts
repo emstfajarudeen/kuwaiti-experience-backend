@@ -47,6 +47,7 @@ export const customerAuthThrottle = limiter.define('customer-auth', (ctx) => {
   const candidates = [
     ['challenge', ctx.params.id],
     ['phone', ctx.request.input('phone_e164')],
+    ['email', String(ctx.request.input('email') ?? '').toLowerCase()],
     ['verification', ctx.request.input('verification_token')],
     ['refresh', ctx.request.input('refresh_token')],
   ] as const

@@ -91,6 +91,7 @@ test.group('Customer accounts and support', (group) => {
         'email',
         'profile_photo_id',
         'phone_verified_at',
+        'email_verified_at',
         'created_at',
         'updated_at',
       ].sort()
@@ -135,7 +136,7 @@ test.group('Customer accounts and support', (group) => {
     sent.assertStatus(202)
     assert.deepEqual(
       Object.keys(sent.body().data).sort(),
-      ['id', 'expires_at', 'resend_available_at'].sort()
+      ['id', 'channel', 'expires_at', 'resend_available_at'].sort()
     )
     const id = sent.body().data.id
     const wrong = code === '0000' ? '0001' : '0000'

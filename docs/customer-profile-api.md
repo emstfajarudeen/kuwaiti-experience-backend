@@ -22,6 +22,17 @@ Names are trimmed, 1–120 characters. Email is normalized to lowercase, at most
 
 ## Phone changes
 
+### Verify or change email
+
+Same flow as the phone, under `/me/email/otp`: `POST /me/email/otp` with `{ "email": "a@b.com" }`, then `POST /me/email/otp/{id}/resend` if needed, then `POST /me/email/otp/{id}/verify` with `{ "code": "0123" }` (returns `next_action: "update_email"`). Save with `PATCH /me` sending `email` and `email_verification_token`. This also verifies the customer's current, unverified email (send the same address).
+
+- After saving, `email_verified_at` is set and the customer can sign in with that email. Every other session is signed out.
+- If another account had typed this email without verifying it, that account loses it; a verified owner on another account returns 409 `EMAIL_IN_USE`.
+- A plain `PATCH /me` with a new `email` (no token) is still allowed for customers with a verified phone; the email is saved unverified. Customers who sign in only by email get 422 `EMAIL_VERIFICATION_REQUIRED` for a new email and 422 `EMAIL_REQUIRED` for `email: null`.
+- The same phone flow below verifies an email account's unverified phone (send the current number); an unverified holder on another account gives it up the same way.
+
+### Change phone
+
 Keep the current phone until the new one has been verified. The user must have authenticated using their current phone within the last 10 minutes to request/resend a phone-change code. If HTTP 403 `REAUTHENTICATION_REQUIRED` occurs, repeat the normal phone sign-in flow first.
 
 1. `POST /me/phone/otp` with `{ "phone_e164": "+96590987222" }`. The phone must differ from the current phone and must not belong to an existing customer. Response is HTTP 202 with the usual `{ data: { id, expires_at, resend_available_at } }` OTP receipt.
