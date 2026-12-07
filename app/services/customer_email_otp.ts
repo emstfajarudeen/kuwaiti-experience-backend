@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import env from '#start/env'
 import { ApiError } from './api_error.js'
 import { fixedOtpEnabled, otpSecret } from './customer_sms_service.js'
 import { emailConfigured, escapeHtml, sendEmail } from './rental_provider_mailer.js'
@@ -8,6 +9,11 @@ import { emailConfigured, escapeHtml, sendEmail } from './rental_provider_mailer
  * CUSTOMER_OTP_SECRET) and deliver them through Mailjet. The fixed development code mode skips
  * sending, exactly as it does for SMS.
  */
+/** Whether customers may sign in or sign up with an email code (off unless turned on). */
+export function emailLoginEnabled() {
+  return env.get('CUSTOMER_EMAIL_LOGIN') === true
+}
+
 export function assertEmailOtpConfigured() {
   otpSecret()
   if (!fixedOtpEnabled() && !emailConfigured())

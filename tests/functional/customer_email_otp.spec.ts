@@ -3,6 +3,7 @@ import type { ApiClient } from '@japa/api-client'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
+import env from '#start/env'
 import { setTestSmsSender } from '../../app/services/customer_sms_service.js'
 import { swapRentalMailer, type OutgoingEmail } from '../../app/services/rental_provider_mailer.js'
 
@@ -75,6 +76,7 @@ async function registerByPhone(client: ApiClient, phone: string, email?: string)
 test.group('Customer sign-in with an email code', (group) => {
   group.each.setup(async () => {
     await limiter.clear()
+    env.set('CUSTOMER_EMAIL_LOGIN', true)
     sent = []
     smsCodes.clear()
     setTestSmsSender(async (phone, code) => {
@@ -92,6 +94,32 @@ test.group('Customer sign-in with an email code', (group) => {
   group.each.teardown(() => {
     setTestSmsSender()
     restoreMailer()
+    env.set('CUSTOMER_EMAIL_LOGIN', false)
+  })
+
+  test('email sign-in is off unless CUSTOMER_EMAIL_LOGIN is on; profile email codes still work', async ({
+    client,
+    assert,
+  }) => {
+    const phoneUser = await registerByPhone(client, '+96551110011')
+    env.set('CUSTOMER_EMAIL_LOGIN', false)
+    const off = await client.post(`${base}/customer/auth/otp`).json({ email: 'off@example.com' })
+    off.assertStatus(403)
+    assert.equal(off.body().error.code, 'EMAIL_LOGIN_DISABLED')
+    assert.lengthOf(
+      sent.filter((email) => email.subject === CODE_SUBJECT),
+      0
+    )
+    // The phone flow is unchanged.
+    const phone = await verifyPhone(client, '+96551110011')
+    phone.assertStatus(200)
+    assert.equal(phone.body().data.next_action, 'sign_in')
+    // Verifying an email in the profile is still allowed.
+    const profile = await client
+      .post(`${base}/customer/me/email/otp`)
+      .header('Authorization', `Bearer ${phoneUser.credentials.access_token}`)
+      .json({ email: 'off@example.com' })
+    profile.assertStatus(202)
   })
 
   test('a new customer signs up with an email code and signs in with it later', async ({
@@ -191,11 +219,23 @@ test.group('Customer sign-in with an email code', (group) => {
     assert.equal(refused.body().error.code, 'EMAIL_LOGIN_NOT_ENABLED')
     assert.lengthOf(await db.from('customers').where('email', 'shared@example.com'), 1)
 
-    // The same holds the other way: an email account's unverified phone cannot sign in.
+    // A phone typed (unverified) on an email account cannot block its real owner: whoever
+    // proves the phone by SMS registers with it, and the email account gives it up.
     await registerByEmail(client, 'owner@example.com', '+96551110004')
-    const phoneRefused = await verifyPhone(client, '+96551110004')
-    phoneRefused.assertStatus(409)
-    assert.equal(phoneRefused.body().error.code, 'PHONE_LOGIN_NOT_ENABLED')
+    const proven = await verifyPhone(client, '+96551110004')
+    proven.assertStatus(200)
+    assert.equal(proven.body().data.next_action, 'create_account')
+    const realOwner = await client.post(`${base}/customers`).json({
+      verification_token: proven.body().data.verification_token,
+      first_name: 'Real',
+      last_name: 'Owner',
+    })
+    realOwner.assertStatus(201)
+    assert.equal(realOwner.body().data.customer.phone_e164, '+96551110004')
+    assert.isNotNull(realOwner.body().data.customer.phone_verified_at)
+    const emailAccount = await db.from('customers').where('email', 'owner@example.com').first()
+    assert.isNull(emailAccount.phone_e164)
+    assert.isNotNull(emailAccount.email_verified_at)
   })
 
   test('a phone customer verifies an email in the profile and can then sign in with it', async ({

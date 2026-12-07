@@ -12,10 +12,14 @@ Edit Profile is also implemented: see [customer-profile-api.md](customer-profile
 
 Customers sign in with a code sent by SMS **or** by email. Both use the same endpoints and limits; only the first request differs.
 
+**Email sign-in is off unless the server sets `CUSTOMER_EMAIL_LOGIN=true`.** While it is off, `POST /customer/auth/otp` with an email returns HTTP 403 `EMAIL_LOGIN_DISABLED` and the phone flow is exactly as before. Verifying an email from the profile works either way. Turn it on once the app supports email sign-in.
+
 - Send `{ "phone_e164": "+96590987788" }` **or** `{ "email": "noura@example.com" }` to `POST /customer/auth/otp`, never both (422). Email is matched without case.
 - SMS codes go through Twilio Verify. Email codes are made by the backend and sent through Mailjet (subject "Your Kuwaiti Experience verification code"); they need `CUSTOMER_OTP_SECRET` and Mailjet. The fixed development code `2580` works for both.
 - The OTP receipt and the verify response include `channel` (`phone` or `email`).
-- Only a **verified** phone or email signs in. If the phone/email is on an account where it is not verified, the verify step returns HTTP 409 `PHONE_LOGIN_NOT_ENABLED` or `EMAIL_LOGIN_NOT_ENABLED` with a message telling the customer to sign in the other way and verify it in their profile.
+- Only a **verified** phone or email signs in.
+  - An email that another account holds **unverified**: the verify step returns HTTP 409 `EMAIL_LOGIN_NOT_ENABLED`, telling the customer to sign in by phone and verify the email in their profile.
+  - A phone that another account holds **unverified** (an email account's phone): the person who proves it by SMS gets `next_action: "create_account"`, and registering moves the phone to the new account; the email account loses it. Nobody can block a real phone owner by typing their number.
 - Registration (`POST /customers`):
   - after an SMS code: the phone is verified; `email` is optional and saved unverified (as before);
   - after an email code: the email is verified (the body's `email` is ignored); `phone_e164` is **required** and saved unverified. A phone already on another account returns 409 `PHONE_IN_USE`.

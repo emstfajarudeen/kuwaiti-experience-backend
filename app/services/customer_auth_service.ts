@@ -21,7 +21,7 @@ import {
   sendSms,
 } from './customer_sms_service.js'
 import { eraseProfilePhoto } from './customer_photo_service.js'
-import { assertEmailOtpConfigured, sendOtpEmail } from './customer_email_otp.js'
+import { assertEmailOtpConfigured, emailLoginEnabled, sendOtpEmail } from './customer_email_otp.js'
 import { recountComments, recountVideos } from './video_counter_service.js'
 
 type Row = Record<string, any>
@@ -44,19 +44,13 @@ const IDENTIFIER = {
   email: { column: 'email', verified: 'email_verified_at' },
 } as const
 
-/** Signing in with a phone or email that another account holds unverified is refused. */
-const loginNotEnabled = (channel: Channel) =>
-  channel === 'email'
-    ? new ApiError(
-        409,
-        'EMAIL_LOGIN_NOT_ENABLED',
-        'This email is on an account that signs in with a phone number. Sign in with your phone, then verify your email in your profile.'
-      )
-    : new ApiError(
-        409,
-        'PHONE_LOGIN_NOT_ENABLED',
-        'This phone number is on an account that signs in with email. Sign in with your email, then verify your phone in your profile.'
-      )
+/** Signing in with an email that another account holds unverified is refused. */
+const emailLoginNotEnabled = () =>
+  new ApiError(
+    409,
+    'EMAIL_LOGIN_NOT_ENABLED',
+    'This email is on an account that signs in with a phone number. Sign in with your phone, then verify your email in your profile.'
+  )
 
 export async function requestOtp(
   target?: OtpTarget,
@@ -75,8 +69,13 @@ export async function requestOtp(
           .select('channel')
           .first()
   const channel: Channel = email ? 'email' : phone ? 'phone' : (stored?.channel ?? 'phone')
-  if (channel === 'email') assertEmailOtpConfigured()
-  else assertSmsConfigured()
+  if (channel === 'email') {
+    // Email sign-in stays off until the app supports it (CUSTOMER_EMAIL_LOGIN=true).
+    // Verifying an email from the profile is always allowed.
+    if (!identity && !emailLoginEnabled())
+      throw new ApiError(403, 'EMAIL_LOGIN_DISABLED', 'Sign in with your phone number')
+    assertEmailOtpConfigured()
+  } else assertSmsConfigured()
   if (identity && Date.now() - new Date(identity.authenticated_at).getTime() > 600000) {
     throw new ApiError(
       403,
@@ -205,7 +204,7 @@ export async function requestOtp(
 }
 
 export async function verifyOtp(id: string, code: string, identity?: CustomerIdentity) {
-  let refused: Channel | null = null
+  let refused = false
   const result = await db.transaction(async (trx) => {
     const row = await trx.from('customer_otp_challenges').where('id', id).forUpdate().first()
     const expectedPurposes = identity ? ['phone_change', 'email_change'] : ['sign_in']
@@ -236,16 +235,20 @@ export async function verifyOtp(id: string, code: string, identity?: CustomerIde
       nextAction = channel === 'email' ? 'update_email' : 'update_phone'
     } else {
       const holder = await trx.from('customers').where(column, row[column]).first()
-      if (holder && !holder[verified]) {
-        // The code was right, but this phone/email cannot sign in to that account yet.
+      if (holder && !holder[verified] && channel === 'phone') {
+        // A proven phone beats an account that only typed it: registering moves it here.
+        nextAction = 'create_account'
+      } else if (holder && !holder[verified]) {
+        // The code was right, but this email cannot sign in to that account yet.
         await trx
           .from('customer_otp_challenges')
           .where('id', id)
           .update({ code_hash: null, expires_at: new Date() })
-        refused = channel
+        refused = true
         return null
+      } else {
+        nextAction = holder ? 'sign_in' : 'create_account'
       }
-      nextAction = holder ? 'sign_in' : 'create_account'
     }
     const verificationToken = opaque('cv')
     await trx
@@ -264,7 +267,7 @@ export async function verifyOtp(id: string, code: string, identity?: CustomerIde
       expires_in: 600,
     }
   })
-  if (refused) throw loginNotEnabled(refused)
+  if (refused) throw emailLoginNotEnabled()
   if (!result) throw new ApiError(422, 'INVALID_OTP', 'Code is invalid, expired or already used')
   return { data: result }
 }
@@ -362,8 +365,11 @@ export async function exchangeVerification(token: string, registration?: Registr
     const channel = challenge.channel as Channel
     const { column, verified } = IDENTIFIER[channel]
     const holder = await trx.from('customers').where(column, challenge[column]).first()
-    if (holder && !holder[verified]) throw loginNotEnabled(channel)
-    let row = holder
+    // A phone held unverified by another account is not that account's: the person who proved
+    // it registers with it and the other account gives it up. An unverified email is refused.
+    const takeUnverifiedPhone = Boolean(holder && !holder[verified] && channel === 'phone')
+    if (holder && !holder[verified] && !takeUnverifiedPhone) throw emailLoginNotEnabled()
+    let row = takeUnverifiedPhone ? undefined : holder
     if (registration && row)
       throw new ApiError(409, 'CUSTOMER_EXISTS', 'Sign in using the verified phone or email')
     if (!registration && !row)
@@ -390,6 +396,7 @@ export async function exchangeVerification(token: string, registration?: Registr
         }
       } else {
         await assertEmailFree(trx, registration.email)
+        if (takeUnverifiedPhone) await claimIdentifier(trx, 'phone', challenge.phone_e164, 0)
         values = {
           phone_e164: challenge.phone_e164,
           phone_verified_at: challenge.verified_at,

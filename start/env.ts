@@ -22,6 +22,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   LIMITER_STORE: Env.schema.enum(['database', 'memory'] as const),
   CUSTOMER_OTP_SECRET: Env.schema.secret.optional(),
   CUSTOMER_OTP_DEV_RESPONSE: Env.schema.boolean.optional(),
+  CUSTOMER_EMAIL_LOGIN: Env.schema.boolean.optional(),
   TWILIO_ACCOUNT_SID: Env.schema.string.optional(),
   TWILIO_AUTH_TOKEN: Env.schema.secret.optional(),
   TWILIO_VERIFY_SERVICE_SID: Env.schema.string.optional(),
