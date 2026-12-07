@@ -1,5 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import { ApiError } from './api_error.js'
+import { mapUrlFor } from './map_link.js'
 import { publicImageUrl } from './image_storage_service.js'
 import { publicVideoUrl } from './video_storage_service.js'
 import type { PublicLocale } from './public_localization.js'
@@ -103,6 +104,11 @@ async function hydrate(rows: Row[], locale: PublicLocale, customerId?: number) {
     const phone = row.phone_e164 ?? place?.phone_e164 ?? null
     const latitude = row.latitude ?? place?.latitude ?? null
     const longitude = row.longitude ?? place?.longitude ?? null
+    // The link belongs with whichever coordinates are used: the video's own, else the business's.
+    const mapUrl =
+      row.latitude !== null && row.latitude !== undefined
+        ? mapUrlFor(row.map_url, row.latitude, row.longitude)
+        : mapUrlFor(place?.map_url, place?.latitude, place?.longitude)
     const locationName =
       pick(locale, row.location_name_en, row.location_name_ar) ?? placeTranslation?.address ?? null
     const creator = place
@@ -136,7 +142,12 @@ async function hydrate(rows: Row[], locale: PublicLocale, customerId?: number) {
         phone,
         location:
           latitude !== null && longitude !== null
-            ? { name: locationName, latitude: Number(latitude), longitude: Number(longitude) }
+            ? {
+                name: locationName,
+                latitude: Number(latitude),
+                longitude: Number(longitude),
+                map_url: mapUrl,
+              }
             : null,
       },
       counts: {

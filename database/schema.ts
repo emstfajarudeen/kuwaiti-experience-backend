@@ -386,10 +386,12 @@ export class CustomerNotificationSchema extends BaseModel {
 export class CustomerOtpChallengeSchema extends BaseModel {
   static $columns = [
     'attemptCount',
+    'channel',
     'codeHash',
     'consumedAt',
     'createdAt',
     'customerId',
+    'email',
     'expiresAt',
     'id',
     'phoneE164',
@@ -406,6 +408,8 @@ export class CustomerOtpChallengeSchema extends BaseModel {
   @column()
   declare attemptCount: number
   @column()
+  declare channel: string
+  @column()
   declare codeHash: string | null
   @column.dateTime()
   declare consumedAt: DateTime | null
@@ -413,12 +417,14 @@ export class CustomerOtpChallengeSchema extends BaseModel {
   declare createdAt: DateTime
   @column()
   declare customerId: number | null
+  @column()
+  declare email: string | null
   @column.dateTime()
   declare expiresAt: DateTime
   @column({ isPrimary: true })
   declare id: string
   @column()
-  declare phoneE164: string
+  declare phoneE164: string | null
   @column()
   declare purpose: string
   @column.dateTime()
@@ -584,6 +590,7 @@ export class CustomerSchema extends BaseModel {
     'active',
     'createdAt',
     'email',
+    'emailVerifiedAt',
     'firstName',
     'id',
     'lastName',
@@ -599,6 +606,8 @@ export class CustomerSchema extends BaseModel {
   declare createdAt: DateTime
   @column()
   declare email: string | null
+  @column.dateTime()
+  declare emailVerifiedAt: DateTime | null
   @column()
   declare firstName: string
   @column({ isPrimary: true })
@@ -606,9 +615,9 @@ export class CustomerSchema extends BaseModel {
   @column()
   declare lastName: string
   @column()
-  declare phoneE164: string
+  declare phoneE164: string | null
   @column.dateTime()
-  declare phoneVerifiedAt: DateTime
+  declare phoneVerifiedAt: DateTime | null
   @column()
   declare profilePhotoId: string | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
@@ -991,6 +1000,7 @@ export class PlaceSchema extends BaseModel {
     'id',
     'latitude',
     'longitude',
+    'mapUrl',
     'phoneE164',
     'priceAmount',
     'priceCurrency',
@@ -1022,6 +1032,8 @@ export class PlaceSchema extends BaseModel {
   declare latitude: string | null
   @column()
   declare longitude: string | null
+  @column()
+  declare mapUrl: string | null
   @column()
   declare phoneE164: string | null
   @column()
@@ -1472,6 +1484,7 @@ export class RentalProviderDocumentSchema extends BaseModel {
 
 export class RentalProviderEmailSchema extends BaseModel {
   static $columns = [
+    'audience',
     'bookingId',
     'createdAt',
     'error',
@@ -1483,6 +1496,8 @@ export class RentalProviderEmailSchema extends BaseModel {
     'status',
   ] as const
   $columns = RentalProviderEmailSchema.$columns
+  @column()
+  declare audience: string
   @column()
   declare bookingId: number
   @column.dateTime({ autoCreate: true })
@@ -2111,6 +2126,7 @@ export class VideoSchema extends BaseModel {
     'locationNameAr',
     'locationNameEn',
     'longitude',
+    'mapUrl',
     'phoneE164',
     'placeId',
     'processingAttempts',
@@ -2157,6 +2173,8 @@ export class VideoSchema extends BaseModel {
   declare locationNameEn: string | null
   @column()
   declare longitude: string | null
+  @column()
+  declare mapUrl: string | null
   @column()
   declare phoneE164: string | null
   @column()

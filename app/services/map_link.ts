@@ -142,3 +142,49 @@ export async function resolveMapLink(text: string): Promise<MapLinkLocation> {
     'Could not find a location in this link. In Google Maps, open the place, tap Share and copy the link.'
   )
 }
+
+export type SavedMapLocation = {
+  mapUrl: string | null
+  latitude: number | null
+  longitude: number | null
+}
+
+/** The link to show for a stored location: the saved link, else one built from the coordinates. */
+export function mapUrlFor(
+  mapUrl: string | null | undefined,
+  latitude: unknown,
+  longitude: unknown
+): string | null {
+  if (mapUrl) return mapUrl
+  if (latitude === null || latitude === undefined || longitude === null || longitude === undefined)
+    return null
+  return `https://www.google.com/maps?q=${Number(latitude)},${Number(longitude)}`
+}
+
+/**
+ * Reads a form's Location URL into the link to store and its coordinates. Empty clears the
+ * location. Plain "lat, lng" text is stored as a Google Maps link to those coordinates.
+ */
+export async function locationFromMapUrlField(text: unknown): Promise<SavedMapLocation> {
+  const trimmed = typeof text === 'string' ? text.trim() : ''
+  if (!trimmed) return { mapUrl: null, latitude: null, longitude: null }
+  if (trimmed.length > 500) throw new MapLinkError('Location URL must be 500 characters or fewer.')
+  let location: MapLinkLocation
+  try {
+    location = await resolveMapLink(trimmed)
+  } catch (error) {
+    // The general message points at a map picker; these forms have none.
+    if (error instanceof MapLinkError && error.query)
+      throw new MapLinkError(
+        'This link only has the place name, not its exact spot. In Google Maps, drop a pin on the place and share that link, or paste its coordinates like 29.3759, 47.9774.',
+        error.query
+      )
+    throw error
+  }
+  const isLink = /^https?:\/\//i.test(trimmed)
+  return {
+    mapUrl: isLink ? trimmed : mapUrlFor(null, location.latitude, location.longitude),
+    latitude: location.latitude,
+    longitude: location.longitude,
+  }
+}

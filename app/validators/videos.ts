@@ -13,7 +13,5 @@ export const videoValidator = vine.compile(
       .nullable(),
     locationNameEn: vine.string().trim().maxLength(200).nullable(),
     locationNameAr: vine.string().trim().maxLength(200).nullable(),
-    latitude: vine.number().min(-90).max(90).nullable(),
-    longitude: vine.number().min(-180).max(180).nullable(),
   })
 )

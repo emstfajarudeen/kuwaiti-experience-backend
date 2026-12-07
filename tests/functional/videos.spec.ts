@@ -327,6 +327,7 @@ test.group('Videos', (group) => {
       locationNameAr: null,
       latitude: null,
       longitude: null,
+      mapUrl: null,
     }
     await assert.rejects(
       () => admin.saveVideo(input, {}, staffId, undefined, 'save'),

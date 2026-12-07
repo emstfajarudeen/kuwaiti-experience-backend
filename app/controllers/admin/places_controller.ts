@@ -8,6 +8,7 @@ import {
 import { deletePlace, savePlace, setPlaceStatus } from '../../services/content_write_service.js'
 import { categoryTypes } from '../../services/category_type_service.js'
 import { ApiError } from '../../services/api_error.js'
+import { MapLinkError, locationFromMapUrlField, mapUrlFor } from '../../services/map_link.js'
 import {
   MAX_IMAGES_PER_REQUEST,
   cmsImageUrl,
@@ -307,8 +308,7 @@ export default class AdminPlacesPageController {
           status: place.status,
           price_mode: place.price_mode,
           price_amount: place.price_amount,
-          latitude: place.latitude,
-          longitude: place.longitude,
+          map_url: mapUrlFor(place.map_url, place.latitude, place.longitude),
           website_url: place.website_url,
           featured_order: place.featured_order,
         },
@@ -359,8 +359,7 @@ export default class AdminPlacesPageController {
       'priceMode',
       'priceAmount',
       'websiteUrl',
-      'latitude',
-      'longitude',
+      'mapUrl',
       'featured',
       'featured_order',
       'galleryAltEn',
@@ -369,6 +368,18 @@ export default class AdminPlacesPageController {
     return Object.fromEntries(
       keys.map((key) => [key, typeof form[key] === 'string' ? form[key] : null])
     )
+  }
+
+  /** The Location URL field read into a stored link and coordinates, with a field error. */
+  private async locationField(value: unknown) {
+    try {
+      return await locationFromMapUrlField(value)
+    } catch (error) {
+      if (!(error instanceof MapLinkError)) throw error
+      throw new ApiError(422, 'INVALID_MAP_URL', error.message, {
+        mapUrl: [error.message],
+      })
+    }
   }
 
   async save(ctx: HttpContext) {
@@ -383,6 +394,7 @@ export default class AdminPlacesPageController {
       const previousPlace = params.id
         ? await db.from('places').where('id', Number(params.id)).first()
         : null
+      const location = await this.locationField(request.input('mapUrl'))
       const bodyEn = request.input('bodyEn') || null
       const bodyAr = request.input('bodyAr') || null
       const input = await placeValidator.validate({
@@ -414,8 +426,8 @@ export default class AdminPlacesPageController {
         priceMode: request.input('priceMode') || previousPlace?.price_mode || 'unknown',
         priceAmount: request.input('priceAmount') ?? previousPlace?.price_amount ?? null,
         websiteUrl: normalizeWebsiteUrl(request.input('websiteUrl')),
-        latitude: optionalNumber(request.input('latitude')),
-        longitude: optionalNumber(request.input('longitude')),
+        latitude: location.latitude,
+        longitude: location.longitude,
         featured: request.input('featured') === 'on',
         featured_order:
           request.input('featured') === 'on' ? Number(request.input('featured_order', 0)) : null,
@@ -432,27 +444,34 @@ export default class AdminPlacesPageController {
       })
       const publish = request.input('intent') === 'publish'
       const deactivate = request.input('deactivate') === '1' && !publish
-      await savePlace(input, admin.id, params.id ? Number(params.id) : undefined, {
-        publish,
-        deactivate,
-        images: {
-          cover: images.cover[0] ?? (request.input('removeCover') === 'on' ? 'remove' : undefined),
-          galleryAdd: images.gallery,
-          galleryAltEn,
-          galleryAddOrder: galleryAddOrderFrom(
-            request.input('galleryNewOrder'),
-            images.gallery.length
-          ),
-          galleryItems,
-        },
-      })
+      await savePlace(
+        { ...input, mapUrl: location.mapUrl },
+        admin.id,
+        params.id ? Number(params.id) : undefined,
+        {
+          publish,
+          deactivate,
+          images: {
+            cover:
+              images.cover[0] ?? (request.input('removeCover') === 'on' ? 'remove' : undefined),
+            galleryAdd: images.gallery,
+            galleryAltEn,
+            galleryAddOrder: galleryAddOrderFrom(
+              request.input('galleryNewOrder'),
+              images.gallery.length
+            ),
+            galleryItems,
+          },
+        }
+      )
       session.flash(
         'success',
         publish ? 'Place activated.' : deactivate ? 'Place deactivated.' : 'Place saved.'
       )
       return response.redirect('/admin/places')
     } catch (error) {
-      const fieldErrors = validationErrorBag(error)
+      const fieldErrors =
+        validationErrorBag(error) ?? (error instanceof ApiError ? (error.fields ?? null) : null)
       if (fieldErrors) session.flash('inputErrorsBag', fieldErrors)
       const firstFieldError = fieldErrors && Object.entries(fieldErrors)[0]
       const message = firstFieldError

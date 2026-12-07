@@ -30,6 +30,8 @@ type PlaceInput = {
   websiteUrl?: string | null
   latitude?: number | null
   longitude?: number | null
+  /** The Google Maps link the location was read from; left alone when undefined. */
+  mapUrl?: string | null
   featured?: boolean
   featured_order?: number | null
 }
@@ -238,6 +240,7 @@ export async function savePlace(
         website_url: input.websiteUrl ?? null,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
+        ...(input.mapUrl !== undefined ? { map_url: input.mapUrl } : {}),
         featured_order:
           input.featured_order !== undefined
             ? input.featured_order

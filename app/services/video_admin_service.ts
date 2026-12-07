@@ -19,6 +19,8 @@ export type VideoInput = {
   locationNameAr: string | null
   latitude: number | null
   longitude: number | null
+  /** The Google Maps link the location was read from. */
+  mapUrl: string | null
 }
 
 export type VideoFiles = {
@@ -197,6 +199,7 @@ export async function saveVideo(
           location_name_ar: input.locationNameAr,
           latitude: input.latitude,
           longitude: input.longitude,
+          map_url: input.mapUrl,
           status,
           published_at:
             status === 'published'

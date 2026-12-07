@@ -19,6 +19,7 @@ export function readableValidationError(field: string, message: string): string 
     titleEn: 'English title',
     slug: 'URL slug',
     addressEn: 'Address',
+    mapUrl: 'Location URL',
     summaryEn: 'Short summary',
     priceAmount: 'Price',
   }

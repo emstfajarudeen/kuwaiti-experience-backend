@@ -2,6 +2,8 @@ import { test } from '@japa/runner'
 import {
   MapLinkError,
   locationFromMapUrl,
+  locationFromMapUrlField,
+  mapUrlFor,
   looksLikeMapLink,
   resolveMapLink,
 } from '#services/map_link'
@@ -64,5 +66,39 @@ test.group('Map links', () => {
       assert.instanceOf(error, MapLinkError)
       assert.equal((error as MapLinkError).query, 'Paparazzi Restaurant, Kuwait City')
     }
+  })
+
+  test('reads a Location URL field into the link and coordinates to store', async ({ assert }) => {
+    assert.deepEqual(await locationFromMapUrlField('  '), {
+      mapUrl: null,
+      latitude: null,
+      longitude: null,
+    })
+    const link =
+      'https://www.google.com/maps/place/X/@29.3,47.9,17z/data=!3d29.3896715!4d48.0028213'
+    assert.deepEqual(await locationFromMapUrlField(link), {
+      mapUrl: link,
+      latitude: 29.3896715,
+      longitude: 48.0028213,
+    })
+    assert.deepEqual(await locationFromMapUrlField('29.3759, 47.9774'), {
+      mapUrl: 'https://www.google.com/maps?q=29.3759,47.9774',
+      latitude: 29.3759,
+      longitude: 47.9774,
+    })
+    await assert.rejects(
+      () => locationFromMapUrlField('https://maps.google.com?q=Kuwait+Towers&ftid=0x1:0x2'),
+      /drop a pin/
+    )
+    await assert.rejects(() => locationFromMapUrlField('https://example.com/@29.3,47.9'))
+  })
+
+  test('shows a saved link, else one built from stored coordinates', ({ assert }) => {
+    assert.equal(mapUrlFor('https://maps.app.goo.gl/x', '1', '2'), 'https://maps.app.goo.gl/x')
+    assert.equal(
+      mapUrlFor(null, '29.3700000', '47.9700000'),
+      'https://www.google.com/maps?q=29.37,47.97'
+    )
+    assert.isNull(mapUrlFor(null, null, null))
   })
 })

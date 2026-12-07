@@ -61,7 +61,7 @@ The Videos API powers the app's short-video feed: browsing, watching, and intera
 | `category_id`, `category_name` | integer or null, string or null | |
 | `creator` | object | See below. |
 | `actions.phone` | string or null | E.164, for the Call button. Falls back to the business phone. |
-| `actions.location` | object or null | `{ name, latitude, longitude }` for the Location button. Falls back to the business location. |
+| `actions.location` | object or null | `{ name, latitude, longitude, map_url }` for the Location button. `map_url` is the Google Maps link to open (or null). Falls back to the business location. |
 | `counts` | object | `likes`, `comments`, `shares`, `saves` (integers). |
 | `viewer` | object | `liked`, `saved` (booleans). Always `false` for guests. |
 | `published_at` | ISO 8601 string | |

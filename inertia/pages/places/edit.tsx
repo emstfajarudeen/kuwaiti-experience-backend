@@ -5,7 +5,6 @@ import ImageUpload from '../../components/image_upload'
 import GallerySorter from '../../components/gallery_sorter'
 import FormSelect from '../../components/form_select'
 import RequiredMark from '../../components/required_mark'
-import OpenMapAddressSearch from '../../components/open_map_address_search'
 import ConfirmModal from '../../components/confirm_modal'
 import { postCmsForm } from '../../lib/cms_form'
 import { ReadOnlyFieldset, ReadOnlyNotice, useReadOnly } from '../../components/read_only'
@@ -18,8 +17,7 @@ type Place = {
   status: string
   price_mode: string
   price_amount: string | null
-  latitude: string | null
-  longitude: string | null
+  map_url: string | null
   website_url: string | null
   featured_order: number | null
 }
@@ -101,18 +99,6 @@ export default function PlaceEdit({
   useEffect(() => {
     if (hasCover) setCoverError(null)
   }, [hasCover])
-  const watchedLatitude = Form.useWatch('latitude', antdForm)
-  const watchedLongitude = Form.useWatch('longitude', antdForm)
-  const mapLatitude =
-    watchedLatitude === '' || watchedLatitude == null || !Number.isFinite(Number(watchedLatitude))
-      ? null
-      : Number(watchedLatitude)
-  const mapLongitude =
-    watchedLongitude === '' ||
-    watchedLongitude == null ||
-    !Number.isFinite(Number(watchedLongitude))
-      ? null
-      : Number(watchedLongitude)
   const value = (key: string, fallback: string | number | null | undefined) =>
     form?.[key] ?? fallback ?? ''
   const matchedCategories = categories.filter(
@@ -155,8 +141,7 @@ export default function PlaceEdit({
           titleAr: value('titleAr', ar?.title),
           addressAr: value('addressAr', ar?.address),
           bodyAr: value('bodyAr', ar?.body),
-          latitude: value('latitude', place?.latitude),
-          longitude: value('longitude', place?.longitude),
+          mapUrl: value('mapUrl', place?.map_url),
           websiteUrl: value('websiteUrl', place?.website_url),
           seoTitleEn: value('seoTitleEn', en?.seo_title),
           featured_order: value('featured_order', place?.featured_order ?? 0),
@@ -316,22 +301,29 @@ export default function PlaceEdit({
                   <Form.Item
                     name="addressEn"
                     rules={[
-                      { required: true, message: 'Search for or enter an address.' },
+                      { required: true, message: 'Enter an address.' },
                       { max: 300, message: 'Address must be 300 characters or fewer.' },
                     ]}
                   >
-                    <OpenMapAddressSearch
-                      latitude={mapLatitude}
-                      longitude={mapLongitude}
-                      onAddressEdited={() =>
-                        antdForm.setFieldsValue({ latitude: '', longitude: '' })
-                      }
-                      onPlaceSelected={(_, latitude, longitude) =>
-                        antdForm.setFieldsValue({
-                          latitude: String(latitude),
-                          longitude: String(longitude),
-                        })
-                      }
+                    <Input
+                      name="addressEn"
+                      maxLength={300}
+                      placeholder="Arabian Gulf Street, Sharq, Kuwait City"
+                    />
+                  </Form.Item>
+                </label>
+                <label className="full tw:col-span-full">
+                  Location URL
+                  <Form.Item
+                    name="mapUrl"
+                    extra="Paste the place's Google Maps link. The app reads the location from it for directions and distance."
+                    rules={[{ max: 500, message: 'Location URL must be 500 characters or fewer.' }]}
+                  >
+                    <Input
+                      name="mapUrl"
+                      inputMode="url"
+                      maxLength={500}
+                      placeholder="https://maps.app.goo.gl/..."
                     />
                   </Form.Item>
                 </label>
@@ -346,12 +338,6 @@ export default function PlaceEdit({
                     />
                   </Form.Item>
                 </label>
-                {/* Coordinates come from the map. */}
-                {['latitude', 'longitude'].map((name) => (
-                  <Form.Item key={name} name={name} hidden>
-                    <Input name={name} />
-                  </Form.Item>
-                ))}
                 <label className="full tw:col-span-full">
                   Website URL
                   <Form.Item

@@ -22,6 +22,7 @@ import {
 import { validationErrorBag } from '../../services/validation_error_bag.js'
 import { SimpleMessagesProvider } from '@vinejs/vine'
 import { videoValidator } from '../../validators/videos.js'
+import { MapLinkError, locationFromMapUrlField, mapUrlFor } from '../../services/map_link.js'
 
 const dateValue = (value: unknown) =>
   value instanceof Date ? value.toISOString() : value ? String(value) : null
@@ -43,8 +44,16 @@ function formInput(request: HttpContext['request']) {
     phone: blank(request.input('phone')),
     locationNameEn: blank(request.input('locationNameEn')),
     locationNameAr: blank(request.input('locationNameAr')),
-    latitude: optionalNumber(request.input('latitude')),
-    longitude: optionalNumber(request.input('longitude')),
+  }
+}
+
+/** The Location URL field read into a stored link and coordinates, as a field error. */
+async function locationField(value: unknown) {
+  try {
+    return await locationFromMapUrlField(value)
+  } catch (error) {
+    if (!(error instanceof MapLinkError)) throw error
+    throw new ApiError(422, 'INVALID_MAP_URL', error.message, { mapUrl: [error.message] })
   }
 }
 
@@ -98,6 +107,7 @@ function serializeVideo(row: Record<string, any>) {
     location_name_ar: (row.location_name_ar as string | null) ?? null,
     latitude: row.latitude === null || row.latitude === undefined ? null : Number(row.latitude),
     longitude: row.longitude === null || row.longitude === undefined ? null : Number(row.longitude),
+    map_url: mapUrlFor(row.map_url, row.latitude, row.longitude),
     // While converting, the CMS previews the converted file if there is one, else the upload.
     video_url: cmsVideoUrl(row.video_key ?? row.source_key),
     processing_status: (row.processing_status as string | null) ?? 'ready',
@@ -188,9 +198,10 @@ export default class AdminVideosController {
       ? (request.input('intent') as 'publish' | 'unpublish')
       : 'save'
     try {
-      const input = await videoValidator.validate(formInput(request), {
+      const fields = await videoValidator.validate(formInput(request), {
         messagesProvider: new SimpleMessagesProvider(videoMessages),
       })
+      const input = { ...fields, ...(await locationField(request.input('mapUrl'))) }
       const rawVideo = videoFile(request, 'video')
       const video = rawVideo ? await prepareVideo(rawVideo) : undefined
       const images = await prepareImages(admin.id, { thumbnail: imageFiles(request, 'thumbnail') })
@@ -229,8 +240,7 @@ export default class AdminVideosController {
           'phone',
           'locationNameEn',
           'locationNameAr',
-          'latitude',
-          'longitude',
+          'mapUrl',
         ])
       )
       return response.redirect(id ? `/admin/videos/${id}/edit` : '/admin/videos/new')

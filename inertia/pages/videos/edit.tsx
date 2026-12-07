@@ -5,7 +5,6 @@ import RequiredMark from '../../components/required_mark'
 import ConfirmModal from '../../components/confirm_modal'
 import AdminLayout from '../../layouts/admin_layout'
 import ImageUpload from '../../components/image_upload'
-import OpenMapAddressSearch from '../../components/open_map_address_search'
 import { useAuthorization } from '../../lib/authorization'
 import { postCmsForm } from '../../lib/cms_form'
 import { processingLabel } from '../../components/video_processing'
@@ -32,6 +31,7 @@ type Video = {
   location_name_ar: string | null
   latitude: number | null
   longitude: number | null
+  map_url: string | null
   video_url: string | null
   thumbnail_url: string | null
   size_bytes: number
@@ -107,17 +107,6 @@ export default function VideoEdit({
   const fileInput = useRef<HTMLInputElement>(null)
   const [picked, setPicked] = useState<{ name: string; size: number; url: string } | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  const [locationName, setLocationName] = useState(
-    field(form, 'locationNameEn', video?.location_name_en)
-  )
-  const [latitude, setLatitude] = useState<number | null>(() => {
-    const value = field(form, 'latitude', video?.latitude)
-    return value !== '' && Number.isFinite(Number(value)) ? Number(value) : null
-  })
-  const [longitude, setLongitude] = useState<number | null>(() => {
-    const value = field(form, 'longitude', video?.longitude)
-    return value !== '' && Number.isFinite(Number(value)) ? Number(value) : null
-  })
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({})
   const serverErrors = (
     usePage().props as unknown as { errors?: Record<string, string | string[]> }
@@ -453,50 +442,38 @@ export default function VideoEdit({
               />
               <FieldError name="phone" message={errorFor('phone')} />
             </label>
-            <div>
-              <span className="tw:mb-1 tw:block tw:font-semibold">Location</span>
-              <OpenMapAddressSearch
-                name="locationNameEn"
-                value={locationName}
-                onChange={setLocationName}
-                latitude={latitude}
-                longitude={longitude}
-                searchUrl="/admin/videos/address-search"
-                reverseUrl="/admin/videos/address-reverse"
-                onAddressEdited={() => {
-                  setLatitude(null)
-                  setLongitude(null)
-                }}
-                onPlaceSelected={(_, nextLatitude, nextLongitude) => {
-                  setLatitude(nextLatitude)
-                  setLongitude(nextLongitude)
-                }}
-              />
-              {(latitude === null || longitude === null) && place?.latitude != null && (
-                <p className="muted tw:mt-2">
-                  No pin set. The app will use {place.title}’s location.
-                </p>
-              )}
-              {latitude !== null && longitude !== null && (
-                <button
-                  type="button"
-                  className="video-picker-link tw:mt-2"
-                  onClick={() => {
-                    setLatitude(null)
-                    setLongitude(null)
-                    setLocationName('')
-                  }}
-                >
-                  Clear location
-                </button>
-              )}
-            </div>
-            <FieldError
-              name="location"
-              message={errorFor('locationNameEn') ?? errorFor('latitude') ?? errorFor('longitude')}
-            />
             <label>
-              Location name (Arabic)
+              Address
+              <input
+                name="locationNameEn"
+                maxLength={200}
+                placeholder={place?.address ?? 'Arabian Gulf Street, Sharq, Kuwait City'}
+                defaultValue={field(form, 'locationNameEn', video?.location_name_en)}
+                aria-invalid={Boolean(errorFor('locationNameEn'))}
+                onChange={() => setFieldError('locationNameEn')}
+              />
+              <FieldError name="locationNameEn" message={errorFor('locationNameEn')} />
+            </label>
+            <label>
+              Location URL
+              <input
+                name="mapUrl"
+                inputMode="url"
+                maxLength={500}
+                placeholder="https://maps.app.goo.gl/..."
+                defaultValue={field(form, 'mapUrl', video?.map_url)}
+                aria-invalid={Boolean(errorFor('mapUrl'))}
+                onChange={() => setFieldError('mapUrl')}
+              />
+              <span className="muted tw:mt-1 tw:block tw:text-[12px] tw:font-normal">
+                {place?.latitude != null
+                  ? `Paste the Google Maps link. Leave empty to use ${place.title}’s location.`
+                  : 'Paste the Google Maps link. The app reads the location from it.'}
+              </span>
+              <FieldError name="mapUrl" message={errorFor('mapUrl')} />
+            </label>
+            <label>
+              Address (Arabic)
               <input
                 name="locationNameAr"
                 dir="rtl"
@@ -507,8 +484,6 @@ export default function VideoEdit({
               />
               <FieldError name="locationNameAr" message={errorFor('locationNameAr')} />
             </label>
-            <input type="hidden" name="latitude" value={latitude ?? ''} />
-            <input type="hidden" name="longitude" value={longitude ?? ''} />
           </div>
         </section>
 

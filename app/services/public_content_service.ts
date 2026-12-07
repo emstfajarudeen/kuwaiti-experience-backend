@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { ApiError } from './api_error.js'
+import { mapUrlFor } from './map_link.js'
 import { publicCategoryTypes } from './category_type_service.js'
 import { publicImageUrl } from './image_storage_service.js'
 import { pageBodyFormat, safePageBody } from './page_content_service.js'
@@ -156,6 +157,8 @@ export async function showPlace(
               latitude: Number(place.latitude),
               longitude: Number(place.longitude),
             },
+      /** The Google Maps link to open for directions; null when the place has no location. */
+      mapUrl: mapUrlFor(place.map_url, place.latitude, place.longitude),
       gallery: gallery.map((image) => ({
         id: image.id,
         url: imageUrl(image.storage_key),
